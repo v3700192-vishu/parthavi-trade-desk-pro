@@ -8,7 +8,7 @@ const __dirname=path.dirname(fileURLToPath(import.meta.url));
 const app=express();
 app.disable("x-powered-by");
 app.use(express.json({limit:"32kb"}));
-app.use(express.static(path.join(__dirname,"public"),{etag:true,maxAge:"1h"}));
+app.use(express.static(path.join(__dirname,"public"),{etag:true,maxAge:0,setHeaders:res=>res.setHeader("Cache-Control","no-store")}));
 const PORT=Number(process.env.PORT||10000);
 const APP_ID=String(process.env.FYERS_APP_ID||"").trim();
 const APP_SECRET=String(process.env.FYERS_APP_SECRET||"").trim();
