@@ -57,6 +57,16 @@ function ema(values, period) {
   return value;
 }
 
+function emaSeries(values, period) {
+  const out=Array(values.length).fill(null);
+  if(values.length<period)return out;
+  const k=2/(period+1);
+  let value=values.slice(0,period).reduce((a,b)=>a+b,0)/period;
+  out[period-1]=value;
+  for(let i=period;i<values.length;i++){value=values[i]*k+value*(1-k);out[i]=value;}
+  return out;
+}
+
 function rsi(values, period=14) {
   if (values.length <= period) return null;
   let gain=0, loss=0;
@@ -76,11 +86,10 @@ function metrics(candles) {
   const closes=candles.map(x=>x.c);
   const e8=ema(closes,8), e21=ema(closes,21), e50=ema(closes,50);
   const prior21=ema(closes.slice(0,-5),21);
-  const fast=ema(closes,12), slow=ema(closes,26);
-  const macdLine=fast-slow;
-  const signalValues=[];
-  for(let i=25;i<closes.length;i++) signalValues.push(ema(closes.slice(0,i+1),12)-ema(closes.slice(0,i+1),26));
-  const macdSignal=ema(signalValues,9);
+  const fastSeries=emaSeries(closes,12), slowSeries=emaSeries(closes,26);
+  const macdSeries=closes.map((_,i)=>fastSeries[i]===null||slowSeries[i]===null?null:fastSeries[i]-slowSeries[i]).filter(Number.isFinite);
+  const macdLine=macdSeries.at(-1);
+  const macdSignal=ema(macdSeries,9);
   const hist=macdLine-(macdSignal??macdLine);
   const strength=rsi(closes,14);
   const last=closes.at(-1), prior=closes.at(-4);
@@ -113,9 +122,9 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
   const quoteTime=Number(niftyQuote?.tt||niftyQuote?.timestamp||0);
   const quoteAgeSec=quoteTime?Math.max(0,nowSeconds-quoteTime):null;
   const enough=Object.values(frames).every(Boolean) && n5.length>=240;
-  const quoteFresh=quoteAgeSec!==null && quoteAgeSec<=90;
-  const bankFresh=bankQuote && Number(bankQuote.tt||bankQuote.timestamp)>0 &&
-    nowSeconds-Number(bankQuote.tt||bankQuote.timestamp)<=90;
+  const quoteFresh=quoteAgeSec!==null && quoteAgeSec>=0 && quoteAgeSec<=90;
+  const bankTime=Number(bankQuote?.tt||bankQuote?.timestamp||0);
+  const bankFresh=bankTime>0 && bankTime<=nowSeconds+5 && nowSeconds-bankTime<=90;
   const vix=Number(vixQuote?.lp);
   const vixChp=Number(vixQuote?.chp);
   const reasons=[];
@@ -157,10 +166,11 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
   const rows=normalizeCandles(niftyCandles,Infinity);
   if(rows.length<320)return {status:"INSUFFICIENT_HISTORY",samples:0};
   const holdoutStart=Math.floor(rows.length*0.7);
+  const bankRows=normalizeCandles(bankCandles,Infinity);
   let calls=0,hits=0,baselineCalls=0,baselineHits=0,eligible=0;
-  for(let i=Math.max(260,holdoutStart);i<rows.length-3;i+=3){
+  for(let i=Math.max(700,holdoutStart);i<rows.length-3;i+=3){
     const sample=rows.slice(0,i+1);
-    const bank=normalizeCandles(bankCandles,Infinity).filter(x=>x.t<=sample.at(-1).t);
+    const bank=bankRows.filter(x=>x.t<=sample.at(-1).t);
     const fakeQuote={tt:sample.at(-1).t+300,lp:sample.at(-1).c};
     const p=buildNiftyDirection({niftyCandles:sample,bankCandles:bank,niftyQuote:fakeQuote,now:(sample.at(-1).t+300)*1000});
     const actual=rows[i+3].c>rows[i].c?1:rows[i+3].c<rows[i].c?-1:0;
