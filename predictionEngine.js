@@ -145,7 +145,7 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
     if(higherAligned&&entryAligned&&!highVol&&!hourlyConflict&&score>=0.55)direction="BULLISH";
     else if(higherAligned&&entryAligned&&!highVol&&!hourlyConflict&&score<=-0.55)direction="BEARISH";
     status=quoteFresh?"VERIFIED_FYERS_DATA":"LAST_CLOSED_DATA";
-    if(!quoteFresh)reasons.push("USING_LAST_COMPLETED_CANDLES");
+    if(!quoteFresh)reasons.push("NIFTY_QUOTE_MISSING_OR_STALE","USING_LAST_COMPLETED_CANDLES");
   } else {
     if(!enough)reasons.push("INSUFFICIENT_COMPLETED_CANDLES");
     if(!quoteFresh)reasons.push("NIFTY_QUOTE_MISSING_OR_STALE");
