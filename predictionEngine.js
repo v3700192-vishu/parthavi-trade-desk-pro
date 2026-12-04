@@ -130,7 +130,7 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
   const vixChp=Number(vixQuote?.chp);
   const reasons=[];
   let direction="MIXED", score=0, status="WAIT_DATA";
-  if(enough&&quoteFresh){
+  if(enough){
     const weights={"5M":0.15,"15M":0.25,"30M":0.35,"1H":0.25};
     score=Object.entries(weights).reduce((s,[k,w])=>s+frames[k].score*w,0);
     const s15=sign(frames["15M"].score), s30=sign(frames["30M"].score), s5=sign(frames["5M"].score), s60=sign(frames["1H"].score);
@@ -144,7 +144,8 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
     if(highVol)reasons.push("HIGH_VOLATILITY_FILTER");
     if(higherAligned&&entryAligned&&!highVol&&!hourlyConflict&&score>=0.55)direction="BULLISH";
     else if(higherAligned&&entryAligned&&!highVol&&!hourlyConflict&&score<=-0.55)direction="BEARISH";
-    status="VERIFIED_FYERS_DATA";
+    status=quoteFresh?"VERIFIED_FYERS_DATA":"LAST_CLOSED_DATA";
+    if(!quoteFresh)reasons.push("USING_LAST_COMPLETED_CANDLES");
   } else {
     if(!enough)reasons.push("INSUFFICIENT_COMPLETED_CANDLES");
     if(!quoteFresh)reasons.push("NIFTY_QUOTE_MISSING_OR_STALE");
@@ -157,6 +158,8 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
   return {
     symbol:"NIFTY",direction,status,score:Number(score.toFixed(3)),
     checkedAt:new Date(now).toISOString(),quoteAgeSec:quoteAgeSec===null?null:Number(quoteAgeSec.toFixed(1)),
+    lastClosedAt:n5.length?new Date((n5.at(-1).t+FIVE_MIN)*1000).toISOString():null,
+    lastClosedPrice:n5.length?n5.at(-1).c:null,quoteFresh,
     candles5m:n5.length,frames,bankRelativeStrength15mPct:bankRelative,
     indiaVix:Number.isFinite(vix)?vix:null,reasons,
     note:direction==="MIXED"?"Timeframes or data are not sufficiently aligned.":"Directional bias only; not an order or guaranteed outcome."
