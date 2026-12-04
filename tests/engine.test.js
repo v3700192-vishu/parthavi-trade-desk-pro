@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { aggregateCandles, normalizeCandles, buildNiftyDirection } from "../predictionEngine.js";
+
+function candles(count=600,trend=1) {
+  const out=[];
+  const start=Date.parse("2026-11-02T03:45:00Z")/1000;
+  let price=25000;
+  for(let i=0;i<count;i++){
+    const t=start+i*300;
+    price+=trend*2+Math.sin(i/5)*0.4;
+    out.push([t,price-1,price+2,price-2,price,1000+i%20]);
+  }
+  return out;
+}
+
+test("normalizes only completed valid candles",()=>{
+  const rows=candles(10);
+  const result=normalizeCandles([...rows,[rows.at(-1)[0],1,0,2,1,1]],Infinity);
+  assert.equal(result.length,10);
+});
+
+test("aggregates only complete aligned 15m candles",()=>{
+  const rows=normalizeCandles(candles(60),Infinity);
+  const result=aggregateCandles(rows,15);
+  assert.equal(result.length,20);
+  assert.equal(result[0].v,rows.slice(0,3).reduce((s,x)=>s+x.v,0));
+});
+
+test("does not invent a directional signal when quote is stale",()=>{
+  const rows=candles();
+  const last=rows.at(-1)[0];
+  const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last-1000,lp:26000},now:(last+300)*1000});
+  assert.equal(result.direction,"MIXED");
+  assert.ok(result.reasons.includes("NIFTY_QUOTE_MISSING_OR_STALE"));
+});
+
+test("requires completed multi-timeframe history and fresh quote",()=>{
+  const rows=candles(600,1);
+  const last=rows.at(-1)[0];
+  const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last+300,lp:27000},now:(last+600)*1000});
+  assert.ok(["BULLISH","BEARISH","MIXED"].includes(result.direction));
+  assert.equal(result.status,"VERIFIED_FYERS_DATA");
+});
