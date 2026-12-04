@@ -4,12 +4,15 @@ import { aggregateCandles, normalizeCandles, buildNiftyDirection } from "../pred
 
 function candles(count=800,trend=1) {
   const out=[];
-  const start=Date.parse("2026-11-02T03:45:00Z")/1000;
-  let price=25000;
-  for(let i=0;i<count;i++){
-    const t=start+i*300;
-    price+=trend*2+Math.sin(i/5)*0.4;
-    out.push([t,price-1,price+2,price-2,price,1000+i%20]);
+  const firstSession=Date.parse("2026-11-02T03:45:00Z")/1000;
+  let price=25000, index=0;
+  while(index<count){
+    const day=Math.floor(index/75);
+    const inDay=index%75;
+    const t=firstSession+day*86400+inDay*300;
+    price+=trend*2+Math.sin(index/5)*0.4;
+    out.push([t,price-1,price+2,price-2,price,1000+index%20]);
+    index++;
   }
   return out;
 }
