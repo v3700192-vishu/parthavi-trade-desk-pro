@@ -55,9 +55,9 @@ function render(data){
  const p=data.prediction;const d=p.direction||"MIXED";
  $("direction").textContent=d;$("direction").className="direction "+(d==="BULLISH"?"bull":d==="BEARISH"?"bear":"mix");
  $("reason").textContent=p.note||"";
- $("status").textContent=p.status==="VERIFIED_FYERS_DATA"?"FYERS DATA VERIFIED · "+p.candles5m+" COMPLETED 5M CANDLES":"DATA WAIT";
+ $("status").textContent=p.status==="VERIFIED_FYERS_DATA"?"LIVE DATA VERIFIED · "+p.candles5m+" COMPLETED 5M CANDLES":p.status==="LAST_CLOSED_DATA"?"LAST CLOSED · "+(p.lastClosedAt?new Date(p.lastClosedAt).toLocaleString():"time unavailable")+" · LIVE QUOTE STALE":"DATA WAIT";
  $("f5").textContent=frameLabel(p.frames["5M"]);$("f15").textContent=frameLabel(p.frames["15M"]);$("f30").textContent=frameLabel(p.frames["30M"]);$("f60").textContent=frameLabel(p.frames["1H"]);
- $("price").textContent=data.data.niftyQuote?.price??"—";$("bank").textContent=data.data.bankQuote?.price??"—";$("vix").textContent=data.data.vix?.value??"—";
+ $("price").textContent=(p.quoteFresh?data.data.niftyQuote?.price:p.lastClosedPrice)??data.data.niftyQuote?.price??"—";$("bank").textContent=data.data.bankQuote?.price??"—";$("vix").textContent=data.data.vix?.value??"—";
  $("connection").textContent="FYERS CONNECTED";
 }
 async function refresh(){
@@ -76,8 +76,9 @@ async function refresh(){
 }
 $("connect").onclick=()=>location.href="/api/fyers/connect";
 $("refresh").onclick=refresh;
-fetch("/api/status").then(r=>r.json()).then(s=>{$("connection").textContent=s.fyersConnected?"FYERS CONNECTED":s.fyersConfigured?"READY TO CONNECT":"FYERS SETUP REQUIRED";if(s.fyersConnected)refresh();}).catch(()=>{});
-setInterval(()=>{if(!document.hidden)refresh();},15000);
+async function syncConnection(){try{const s=await fetch("/api/status",{cache:"no-store"}).then(r=>r.json());$("connection").textContent=s.fyersConnected?"FYERS CONNECTED":s.fyersConfigured?"READY TO CONNECT":"FYERS SETUP REQUIRED";if(s.fyersConnected)await refresh();}catch(e){$("connection").textContent="STATUS UNAVAILABLE";}}
+syncConnection();
+setInterval(()=>{if(!document.hidden)syncConnection();},15000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
 if(new URLSearchParams(location.search).get("connected")==="1"){history.replaceState({}, "", "/");refresh();}
 </script></body></html>
