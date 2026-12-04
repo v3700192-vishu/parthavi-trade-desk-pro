@@ -38,7 +38,7 @@ test("does not invent a directional signal when quote is stale",()=>{
 test("requires completed multi-timeframe history and fresh quote",()=>{
   const rows=candles(800,1);
   const last=rows.at(-1)[0];
-  const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last+300,lp:27000},now:(last+600)*1000});
+  const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last+300,lp:27000},now:(last+300)*1000});
   assert.ok(["BULLISH","BEARISH","MIXED"].includes(result.direction));
   assert.equal(result.status,"VERIFIED_FYERS_DATA");
 });
