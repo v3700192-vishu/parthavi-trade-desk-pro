@@ -30,11 +30,13 @@ test("aggregates only complete aligned 15m candles",()=>{
   assert.equal(result[0].v,rows.slice(0,3).reduce((s,x)=>s+x.v,0));
 });
 
-test("does not invent a directional signal when quote is stale",()=>{
+test("uses last completed candle direction when quote is stale and labels it non-live",()=>{
   const rows=candles();
   const last=rows.at(-1)[0];
   const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last-1000,lp:26000},now:(last+300)*1000});
-  assert.equal(result.direction,"MIXED");
+  assert.equal(result.status,"LAST_CLOSED_DATA");
+  assert.equal(result.lastClosedPrice,rows.at(-1)[4]);
+  assert.equal(result.quoteFresh,false);
   assert.ok(result.reasons.includes("NIFTY_QUOTE_MISSING_OR_STALE"));
 });
 
