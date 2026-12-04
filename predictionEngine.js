@@ -33,8 +33,9 @@ export function aggregateCandles(candles, minutes) {
   for (const c of candles) {
     const date = istDate(c.t);
     const start = sessionStart(date);
-    if (c.t < start) continue;
-    const bucket = start + Math.floor((c.t - start) / width) * width;
+    const sessionOffset = c.t - start;
+    if (sessionOffset < 0 || sessionOffset >= 375 * 60) continue;
+    const bucket = start + Math.floor(sessionOffset / width) * width;
     const key = date + ":" + bucket;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(c);
