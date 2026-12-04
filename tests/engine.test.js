@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { aggregateCandles, normalizeCandles, buildNiftyDirection } from "../predictionEngine.js";
 
-function candles(count=600,trend=1) {
+function candles(count=800,trend=1) {
   const out=[];
   const start=Date.parse("2026-11-02T03:45:00Z")/1000;
   let price=25000;
@@ -36,7 +36,7 @@ test("does not invent a directional signal when quote is stale",()=>{
 });
 
 test("requires completed multi-timeframe history and fresh quote",()=>{
-  const rows=candles(600,1);
+  const rows=candles(800,1);
   const last=rows.at(-1)[0];
   const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last+300,lp:27000},now:(last+600)*1000});
   assert.ok(["BULLISH","BEARISH","MIXED"].includes(result.direction));
