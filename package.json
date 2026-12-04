@@ -1,76 +1,16 @@
 {
-  "name": "parthavi-trade-desk-pro",
-  "version": "2.1.0-desktop",
+  "name": "parthavi-nifty-direction-ai",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "main": "electron/main.cjs",
+  "description": "Standalone read-only NIFTY direction intelligence app using FYERS market data",
   "scripts": {
-    "start": "node start.js",
-    "desktop:start": "electron .",
-    "desktop:build": "electron-builder --win --x64",
-    "test": "node --test tests/*.test.js",
-    "check": "node --check start.js && node --check candlePatterns.js && node --check server.js && node --check marketDataProviders.js && node --check angelone.js && node --check liveIndexCandles.js && node --check fusion.js && node --check phase12.js && node --check forwardForecast.js && node --check prediction.js && node --check riskGuard.js && node --check marketFreshness.js && node --check marketCalendar.js && node --check angelSessionVault.js && node --check contractAnalysis.js && node --check predictionReport.js && node --check electron/main.cjs && node --check public/sw.js && node --check public/mobile-haptics.js"
+    "start": "node server.js",
+    "test": "node --test",
+    "check": "node --check server.js && node --check predictionEngine.js && node --check tests/engine.test.js"
   },
+  "engines": { "node": ">=20" },
   "dependencies": {
-    "dotenv": "^16.4.7",
-    "express": "^4.21.2",
-    "smartapi-javascript": "^1.0.27",
-    "address": "^2.0.3"
-  },
-  "devDependencies": {
-    "electron": "44.6.0",
-    "electron-builder": "26.15.3"
-  },
-  "build": {
-    "appId": "com.parthavi.tradedesk.pro",
-    "productName": "PARTHAVI Trade Desk Pro",
-    "directories": {
-      "output": "dist-desktop"
-    },
-    "asar": false,
-    "files": [
-      "electron/**/*",
-      "start.js",
-      "server.js",
-      "sharedRefresh.js",
-      "marketDataProviders.js",
-      "angelone.js",
-      "liveIndexCandles.js",
-      "candlePatterns.js",
-      "fusion.js",
-      "phase12.js",
-      "forwardForecast.js",
-      "prediction.js",
-      "riskGuard.js",
-      "marketFreshness.js",
-      "marketCalendar.js",
-      "angelSessionVault.js",
-      "contractAnalysis.js",
-      "predictionReport.js",
-      "data/**/*",
-      "public/**/*",
-      "package.json",
-      ".env.example"
-    ],
-    "win": {
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "artifactName": "PARTHAVI-Trade-Desk-Pro-${version}-${arch}.${ext}"
-    },
-    "nsis": {
-      "oneClick": false,
-      "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
-    }
-  },
-  "description": "PARTHAVI Trade Desk Pro Windows desktop application",
-  "author": "PARTHAVI Trade Desk Pro"
+    "express": "4.21.2"
+  }
 }
