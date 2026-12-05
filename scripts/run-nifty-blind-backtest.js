@@ -1,13 +1,13 @@
 import { backtestNiftyDirection } from "../predictionEngine.js";
 
-const RANGE = "30d";
+const RANGES = ["60d", "30d"];
 const INTERVAL = "5m";
 
 async function fetchCandles(symbol) {
   const hosts = ["query2.finance.yahoo.com", "query1.finance.yahoo.com"];
   let lastError = null;
-  for (const host of hosts) {
-    const url = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?range=${RANGE}&interval=${INTERVAL}&includePrePost=false`;
+  for (const range of RANGES) for (const host of hosts) {
+    const url = `https://${host}/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${INTERVAL}&includePrePost=false`;
     try {
       const response = await fetch(url, {
         headers: {
@@ -31,7 +31,7 @@ async function fetchCandles(symbol) {
         quote.close?.[i] == null ? NaN : Number(quote.close[i]),
         quote.volume?.[i] == null ? 0 : Number(quote.volume[i])
       ]).filter(row => row.slice(0,5).every(Number.isFinite));
-      return { rows, host, symbol, firstTimestamp: timestamps[0], lastTimestamp: timestamps.at(-1) };
+      return { rows, host, range, symbol, firstTimestamp: timestamps[0], lastTimestamp: timestamps.at(-1) };
     } catch (error) {
       lastError = error;
     }
@@ -49,9 +49,10 @@ const report = backtestNiftyDirection({
 });
 report.dataSource = "Yahoo Finance public chart API · NIFTY 50 (^NSEI) 5-minute candles";
 report.bankDataSource = "Yahoo Finance public chart API · NIFTY BANK (^NSEBANK) 5-minute candles";
-report.sourceWindow = RANGE;
+report.sourceWindow = nifty.range;
 report.rawFetchedBars = { nifty: nifty.rows.length, bankNifty: bank.rows.length };
 report.fetchProvider = nifty.host;
+report.bankSourceWindow = bank.range;
 console.log("NIFTY_BLIND_TEST_RESULT=" + JSON.stringify(report));
 if (report.status !== "BLIND_HOLDOUT_COMPLETE" || !report.sample?.eligibleWindows) {
   process.exitCode = 2;
