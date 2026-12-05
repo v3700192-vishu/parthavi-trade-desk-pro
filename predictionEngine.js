@@ -995,13 +995,27 @@ function createTopDownResult() {
     eligibleWindows: 0,
     alignedSignals: 0,
     direction: createForecastCounter(),
-    barrier: createBarrierCounter()
+    barrier: createBarrierCounter(),
+    byRegime: {}
   };
 }
 function summarizeTopDown(value) {
   const barrier = summarizeBarrier(value.barrier);
   const conservativeGrossPoints = value.barrier.targetFirst * 30
     - (value.barrier.stopFirst + value.barrier.ambiguous) * 15;
+  const byMarketRegime = Object.fromEntries(Object.entries(value.byRegime).map(([regime, bucket]) => {
+    const gross = bucket.barrier.targetFirst * 30
+      - (bucket.barrier.stopFirst + bucket.barrier.ambiguous) * 15;
+    return [regime, {
+      eligibleWindows: bucket.eligibleWindows,
+      alignedSignals: bucket.alignedSignals,
+      direction: summarizeForecast(bucket.direction, bucket.eligibleWindows),
+      barrier: summarizeBarrier(bucket.barrier),
+      conservativeGrossPointEquivalent: gross,
+      conservativeGrossPointsPerSignal: bucket.barrier.signals
+        ? Number((gross / bucket.barrier.signals).toFixed(2)) : null
+    }];
+  }));
   return {
     eligibleWindows: value.eligibleWindows,
     alignedSignals: value.alignedSignals,
@@ -1012,6 +1026,7 @@ function summarizeTopDown(value) {
       ? Number((conservativeGrossPoints / value.barrier.signals).toFixed(2)) : null,
     conservativeGrossRPerSignal: value.barrier.signals
       ? Number((conservativeGrossPoints / value.barrier.signals / 15).toFixed(3)) : null,
+    byMarketRegime,
     note: "Ambiguous same-candle touches are conservatively counted as stop losses for gross point-equivalent; no-hit outcomes are zero. Excludes all fees, slippage, futures basis, option premium and execution effects."
   };
 }
@@ -1029,14 +1044,22 @@ function runTopDownAlignmentBacktest({ rows, holdoutStart, horizonBars, horizonM
       continue;
     }
     for (const result of Object.values(results)) result.eligibleWindows++;
-    const actual = target.c > current.c ? 1 : target.c < current.c ? -1 : 0;
-    if (!actual) continue;
     const prediction = buildNiftyDirection({
       niftyCandles: rows.slice(0, i + 1),
       bankCandles: [],
       niftyQuote: null,
       now: (current.t + FIVE_MIN) * 1000
     });
+    const regime = marketRegimeFromPrediction(prediction);
+    for (const result of Object.values(results)) {
+      if (!result.byRegime[regime]) result.byRegime[regime] = {
+        eligibleWindows: 0, alignedSignals: 0,
+        direction: createForecastCounter(), barrier: createBarrierCounter()
+      };
+      result.byRegime[regime].eligibleWindows++;
+    }
+    const actual = target.c > current.c ? 1 : target.c < current.c ? -1 : 0;
+    if (!actual) continue;
     const bias = sign(Number(prediction.frames?.["30M"]?.score));
     const setup = sign(Number(prediction.frames?.["15M"]?.score));
     const entry = sign(Number(prediction.frames?.["5M"]?.score));
@@ -1044,13 +1067,21 @@ function runTopDownAlignmentBacktest({ rows, holdoutStart, horizonBars, horizonM
     if (bias && setup && bias === setup) {
       const result = results.biasSetup;
       result.alignedSignals++;
+      const biasBucket = result.byRegime[regime];
+      biasBucket.alignedSignals++;
       recordForecast(result.direction, bias, actual);
+      recordForecast(biasBucket.direction, bias, actual);
       recordBarrier(result.barrier, rows, i, bias, horizonBars);
+      recordBarrier(biasBucket.barrier, rows, i, bias, horizonBars);
       if (entry && entry === bias) {
         const strict = results.biasSetupEntry;
         strict.alignedSignals++;
+        const strictBucket = strict.byRegime[regime];
+        strictBucket.alignedSignals++;
         recordForecast(strict.direction, entry, actual);
+        recordForecast(strictBucket.direction, entry, actual);
         recordBarrier(strict.barrier, rows, i, entry, horizonBars);
+        recordBarrier(strictBucket.barrier, rows, i, entry, horizonBars);
       }
     }
   }
