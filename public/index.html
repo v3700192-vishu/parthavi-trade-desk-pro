@@ -336,10 +336,30 @@ AAZlTIhgAA==
 <script>
 const $=id=>document.getElementById(id);
 function frameLabel(x){if(!x)return "—";return x.score>0.15?"BULLISH":x.score< -0.15?"BEARISH":"MIXED";}
+function quoteDate(value){
+ if(value===null||value===undefined||value==="")return null;
+ let raw=value;
+ if(typeof raw==="number"||(typeof raw==="string"&&/^\\d+(\\.\\d+)?$/.test(raw))){
+  raw=Number(raw);
+  if(raw>0&&raw<1e12)raw*=1000;
+ }
+ const d=new Date(raw);
+ return Number.isNaN(d.getTime())?null:d;
+}
+function quoteIsRecent(value){
+ const d=quoteDate(value);
+ if(!d)return false;
+ const age=Date.now()-d.getTime();
+ return age>=-5*60*1000&&age<=4*24*60*60*1000;
+}
 function formatTime(value){
  if(!value)return "Time unavailable";
  const d=new Date(value);
  return Number.isNaN(d.getTime())?"Time unavailable":d.toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
+}
+function formatQuoteTime(value){
+ const d=quoteDate(value);
+ return !d||!quoteIsRecent(value)?"No recent quote":d.toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
 }
 function formatRefreshTime(value){
  return new Date(value).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:true})+" IST";
@@ -365,12 +385,14 @@ function render(data){
  $("priceLabel").textContent=live?"NIFTY LIVE PRICE":"NIFTY LAST CLOSE";
  $("price").textContent=(live?data.data.niftyQuote?.price:p.lastClosedPrice)??data.data.niftyQuote?.price??"—";
  $("priceTime").textContent=live?"Quote: "+formatTime(data.data.niftyQuote?.timestamp):"Candle close: "+formatTime(p.lastClosedAt);
- $("bankLabel").textContent="BANK NIFTY LAST AVAILABLE";
- $("bank").textContent=data.data.bankQuote?.price??"—";
- $("bankTime").textContent="Quote: "+formatTime(data.data.bankQuote?.timestamp);
- $("vixLabel").textContent="INDIA VIX LAST AVAILABLE";
- $("vix").textContent=data.data.vix?.value??"—";
- $("vixTime").textContent="Quote: "+formatTime(data.data.vix?.timestamp);
+ const bankRecent=quoteIsRecent(data.data.bankQuote?.timestamp);
+ $("bankLabel").textContent="BANK NIFTY "+(bankRecent?"LAST AVAILABLE":"DATA UNAVAILABLE");
+ $("bank").textContent=bankRecent?(data.data.bankQuote?.price??"—"):"—";
+ $("bankTime").textContent="Quote: "+formatQuoteTime(data.data.bankQuote?.timestamp);
+ const vixRecent=quoteIsRecent(data.data.vix?.timestamp);
+ $("vixLabel").textContent="INDIA VIX "+(vixRecent?"LAST AVAILABLE":"DATA UNAVAILABLE");
+ $("vix").textContent=vixRecent?(data.data.vix?.value??"—"):"—";
+ $("vixTime").textContent="Quote: "+formatQuoteTime(data.data.vix?.timestamp);
  const lastLine=$("lastClosedLine");
  if(!live&&p.lastClosedAt){
    lastLine.textContent="LAST VALID NIFTY CANDLE · "+formatTime(p.lastClosedAt)+" · CLOSE "+Number(p.lastClosedPrice).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
