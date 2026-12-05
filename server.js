@@ -208,6 +208,32 @@ function reportPage(report){
       <div class="sub">TradingView-style advanced indicators</div><table><tr><th>Advanced indicator</th><th>Signals</th><th>Accuracy</th><th>95% CI</th></tr>
       ${(item.indicatorDiagnostics?.blindHoldout?.byTimeframe?.[tf]||[]).filter(x=>x.name.startsWith("TV · ")).sort((a,b)=>(b.accuracy95CI?.lowerPct??-1)-(a.accuracy95CI?.lowerPct??-1)).map(x=>`<tr><td>${esc(x.name.replace("TV · ",""))}</td><td>${esc(x.signals)}</td><td>${esc(pct(x.accuracyPct))}</td><td>${esc(x.accuracy95CI?.lowerPct)}–${esc(x.accuracy95CI?.upperPct)}%</td></tr>`).join("")}</table>`).join("")}
     </section>`).join("");
+  const riskRewardCards=["15M","30M"].map(label=>{
+    const item=report.riskRewardAnalysis?.[label];
+    if(!item)return "";
+    const results=item.results||{};
+    const names=[
+      ["Current direction model",results.directionalModel],
+      ["Legacy model",results.legacyModel],
+      ["Momentum baseline",results.momentumBaseline],
+      ["Regime-aware logistic filter",results.regimeAwareLogisticFilter]
+    ];
+    const cells=names.map(([name,value])=>"<tr><td>"+esc(name)+"</td><td>"+esc(value?.signals??0)+"</td><td>"+esc(pct(value?.coveragePct))+"</td><td>"+esc(pct(value?.targetBeforeStopPct))+"</td><td>"+esc(value?.wins??0)+" / "+esc(value?.stopLosses??0)+" / "+esc(value?.ambiguous??0)+"</td><td>"+esc(value?.timeouts??0)+"</td><td>"+esc(value?.netPoints??0)+"</td><td>"+esc(value?.avgNetPoints??"N/A")+"</td><td>"+esc(value?.profitFactor??"N/A")+"</td></tr>").join("");
+    const regimes=Object.entries(item.marketRegimes||{}).map(([name,value])=>"<tr><td>"+esc(name)+"</td><td>"+esc(value.windows)+"</td><td>"+esc(value.directionalModel?.signals??0)+"</td><td>"+esc(pct(value.directionalModel?.targetBeforeStopPct))+"</td><td>"+esc(value.regimeAwareLogisticFilter?.signals??0)+"</td><td>"+esc(pct(value.regimeAwareLogisticFilter?.targetBeforeStopPct))+"</td></tr>").join("");
+    const reliability=Object.entries(item.probabilityDiagnostics?.reliability||{}).map(([bin,value])=>"<tr><td>"+esc(bin)+"</td><td>"+esc(value.samples)+"</td><td>"+esc(value.meanPredictedPct)+"%</td><td>"+esc(value.observedWinPct)+"%</td></tr>").join("");
+    return "<section class='panel'><h2>"+esc(label)+" · FIXED 1:2 RISK / REWARD PATH TEST</h2>"+
+      "<div class='grid'>"+
+      "<div class='cell'><small>Training samples · calibration only</small><strong>"+esc(item.logisticModel?.globalTrainingSamples??0)+"</strong></div>"+
+      "<div class='cell'><small>Blind holdout windows</small><strong>"+esc(item.sample?.holdoutWindows??0)+"</strong></div>"+
+      "<div class='cell'><small>Logistic filter status</small><strong>"+esc(item.logisticModel?.status??"NOT RUN")+"</strong></div>"+
+      "<div class='cell'><small>Filter threshold</small><strong>"+esc(item.logisticModel?.probabilityThresholdPct??55)+"%</strong></div></div>"+
+      "<div class='sub'>Entry at signal-candle close · +"+esc(item.targetPoints)+" target / −"+esc(item.stopPoints)+" stop · "+esc(item.horizonMinutes)+"-minute maximum hold</div>"+
+      "<table><tr><th>Model</th><th>Signals</th><th>Coverage</th><th>Target before SL</th><th>Win / SL / ambiguous</th><th>Timeouts</th><th>Net pts</th><th>Avg pts</th><th>PF</th></tr>"+cells+"</table>"+
+      "<h3>Market-regime results</h3><table><tr><th>Regime</th><th>Windows</th><th>Direction signals</th><th>Direction T-before-SL</th><th>Logistic signals</th><th>Logistic T-before-SL</th></tr>"+(regimes||"<tr><td colspan='6'>No regime observations</td></tr>")+"</table>"+
+      "<h3>Probability calibration check</h3><div class='sub'>Brier: "+esc(item.probabilityDiagnostics?.brierScore??"N/A")+" · Log loss: "+esc(item.probabilityDiagnostics?.logLoss??"N/A")+" · scored probability outcomes: "+esc(item.probabilityDiagnostics?.samples??0)+"</div>"+
+      "<table><tr><th>Predicted band</th><th>Samples</th><th>Mean predicted</th><th>Observed target-before-SL</th></tr>"+(reliability||"<tr><td colspan='4'>Insufficient resolved outcomes</td></tr>")+"</table>"+
+      "<p class='note'>The filter is trained only on the first 70% calibration window; the final 30% is untouched. Regime models are used only when their calibration sample is sufficient, otherwise the global logistic model is used. A target/SL touch in the same candle is counted stop-first. Timeout exits use the horizon close. Gross underlying-index points exclude brokerage, spread, slippage, taxes and option-premium movement.</p></section>";
+  }).join("");
   const top=item=>item?.accuracy95CI?`${item.accuracy95CI.lowerPct}% – ${item.accuracy95CI.upperPct}%`:"N/A";
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>PARTHAVI NIFTY Blind Test</title>
@@ -235,6 +261,7 @@ function reportPage(report){
   <div class="baseline"><span>15M momentum baseline</span><strong>${esc(pct(report.momentumBaseline?.accuracyPct))} · ${esc(report.momentumBaseline?.signals??0)} signals</strong></div>
   <div class="baseline"><span>15M legacy model</span><strong>${esc(pct(report.legacyModel?.accuracyPct))} · ${esc(report.legacyModel?.signals??0)} signals</strong></div>
   ${horizonCards}
+  ${riskRewardCards}
   <p class="note">Source bars: ${esc(report.sample?.sourceBars??0)} · Calibration bars: ${esc(report.sample?.calibrationBars??0)} · Holdout bars: ${esc(report.sample?.holdoutBars??0)}. A market-regime or indicator result is useful only when its signal count and uncertainty are considered.</p>
   <p class="note">This is a historical close-to-close direction test, not an intrabar stop-loss/target hit-rate, calibrated win probability or profit guarantee. Research combinations do not change live model weights.</p>
   <a href="/">RETURN TO NIFTY DASHBOARD</a></main></html>`;
