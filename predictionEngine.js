@@ -165,6 +165,161 @@ function psar(r){
  }
  return r.at(-1).c>sar?1:-1;
 }
+function alma(values, period=9, offset=0.85, sigma=6) {
+  if(values.length<period)return null;
+  const slice=values.slice(-period),m=offset*(period-1),s=period/sigma;
+  let weighted=0,weights=0;
+  for(let i=0;i<period;i++){
+    const w=Math.exp(-((i-m)**2)/(2*s*s));
+    weighted+=slice[i]*w;weights+=w;
+  }
+  return weights?weighted/weights:null;
+}
+
+function rollingTrueRangeSum(rows, period) {
+  if(rows.length<period+1)return null;
+  let total=0;
+  for(let i=rows.length-period;i<rows.length;i++){
+    const c=rows[i],p=rows[i-1];
+    total+=Math.max(c.h-c.l,Math.abs(c.h-p.c),Math.abs(c.l-p.c));
+  }
+  return total;
+}
+
+function vortexData(rows,period=14) {
+  if(rows.length<period+1)return null;
+  let tr=0,plus=0,minus=0;
+  for(let i=rows.length-period;i<rows.length;i++){
+    const c=rows[i],p=rows[i-1];
+    tr+=Math.max(c.h-c.l,Math.abs(c.h-p.c),Math.abs(c.l-p.c));
+    plus+=Math.abs(c.h-p.l);
+    minus+=Math.abs(c.l-p.h);
+  }
+  return tr>0?{plus:plus/tr,minus:minus/tr}:null;
+}
+
+function waveTrendData(rows) {
+  if(rows.length<45)return null;
+  const ap=rows.map(x=>(x.h+x.l+x.c)/3);
+  const esa=emaSeries(ap,10);
+  const deviation=emaSeries(ap.map((x,i)=>esa[i]===null?null:Math.abs(x-esa[i])),10);
+  const ci=ap.map((x,i)=>deviation[i]===null||deviation[i]===0?null:(x-esa[i])/(0.015*deviation[i]))
+    .filter(Number.isFinite);
+  const wt1Series=emaSeries(ci,21);
+  const wt1=wt1Series.at(-1);
+  const wt2=mean(wt1Series.filter(Number.isFinite).slice(-4));
+  return Number.isFinite(wt1)&&Number.isFinite(wt2)?{wt1,wt2}:null;
+}
+
+function qqeModData(closes) {
+  const fastRaw=rsiSeries(closes,6).filter(Number.isFinite);
+  const slowRaw=rsiSeries(closes,14).filter(Number.isFinite);
+  const fastSeries=emaSeries(fastRaw,5);
+  const slowSeries=emaSeries(slowRaw,5);
+  const fast=fastSeries.at(-1),slow=slowSeries.at(-1);
+  const priorFast=fastSeries.at(-2),priorSlow=slowSeries.at(-2);
+  if(![fast,slow,priorFast,priorSlow].every(Number.isFinite))return null;
+  const aligned=fast>slow&&slow>50&&fast>=priorFast
+    ?1:fast<slow&&slow<50&&fast<=priorFast?-1:0;
+  return {fast,slow,signal:aligned};
+}
+
+function choppinessIndex(rows,period=14) {
+  const sumTR=rollingTrueRangeSum(rows,period);
+  const range=hi(rows,period)-lo(rows,period);
+  if(sumTR===null||!Number.isFinite(range)||range<=0||sumTR<=0)return null;
+  return 100*Math.log10(sumTR/range)/Math.log10(period);
+}
+
+function squeezeMomentumData(rows) {
+  if(rows.length<30)return null;
+  const last=rows.at(-1),prior=rows.at(-4);
+  const closes=rows.map(x=>x.c);
+  const bbMid=sma(closes,20),bbSd=std(closes.slice(-20));
+  const bbUpper=bbMid+2*bbSd,bbLower=bbMid-2*bbSd;
+  const kcMid=ema(closes,20),kcAtr=atr(rows,20);
+  if(![bbUpper,bbLower,kcMid,kcAtr].every(Number.isFinite))return null;
+  const squeezeOn=bbUpper<kcMid+1.5*kcAtr&&bbLower>kcMid-1.5*kcAtr;
+  const wasSqueezed=[-2,-3,-4].some(offset=>{
+    const end=rows.length+offset,subset=rows.slice(0,end+1);
+    if(subset.length<25)return false;
+    const cc=subset.map(x=>x.c),mid=sma(cc,20),sd=std(cc.slice(-20)),kcm=ema(cc,20),ka=atr(subset,20);
+    return [mid,sd,kcm,ka].every(Number.isFinite)
+      &&mid+2*sd<kcm+1.5*ka&&mid-2*sd>kcm-1.5*ka;
+  });
+  const displacement=(bar,subset)=>{
+    const cs=subset.map(x=>x.c),hh=hi(subset,20),ll=lo(subset,20),sm=sma(cs,20);
+    return hh===null||ll===null||sm===null?null:bar.c-(((hh+ll)/2+sm)/2);
+  };
+  const current=displacement(last,rows),previous=displacement(prior,rows.slice(0,-3));
+  const signal=!squeezeOn&&wasSqueezed&&current!==null
+    ?(current>0?1:current<0?-1:0):0;
+  return {squeezeOn,squeezeReleased:!squeezeOn&&wasSqueezed,momentum:current,
+    momentumChange:current!==null&&previous!==null?current-previous:null,signal};
+}
+
+function waddahExplosionData(rows) {
+  if(rows.length<45)return null;
+  const closes=rows.map(x=>x.c),fast=emaSeries(closes,20),slow=emaSeries(closes,40);
+  const macd=closes.map((_,i)=>fast[i]===null||slow[i]===null?null:fast[i]-slow[i]).filter(Number.isFinite);
+  if(macd.length<2)return null;
+  const impulse=(macd.at(-1)-macd.at(-2))*150;
+  const mid=sma(closes,20),sd=std(closes.slice(-20));
+  const explosion=mid===null||sd===null?null:4*sd;
+  const deadZone=(atr(rows,14)??0)*3.7;
+  const threshold=Math.max(explosion??0,deadZone);
+  const signal=Math.abs(impulse)>threshold?(impulse>0?1:-1):0;
+  return {impulse,explosion,deadZone,threshold,signal};
+}
+
+function advancedIndicatorSet(rows, closes, last) {
+  const list=[];
+  const add=(name,group,value,signal)=>list.push({
+    name,group,value:value===undefined?null:value,
+    signal:signal===undefined?null:signal,
+    ready:signal!==null&&signal!==undefined
+  });
+  const dir=(value)=>value===null||!Number.isFinite(value)?null:value>0?1:value<0?-1:0;
+
+  // TradingView community-style advanced indicators, implemented from their published concepts.
+  // These are independent calculations; no third-party Pine source is copied.
+  const smaHigh=mean(rows.slice(-10).map(x=>x.h));
+  const smaLow=mean(rows.slice(-10).map(x=>x.l));
+  const sslSignal=smaHigh===null||smaLow===null?null:last>smaHigh?1:last<smaLow?-1:0;
+  add("TV · SSL Channel (10)","trend",{upper:smaHigh,lower:smaLow},sslSignal);
+
+  const qqe=qqeModData(closes);
+  add("TV · QQE MOD-style dual RSI","momentum",qqe,qqe?.signal??null);
+
+  const wae=waddahExplosionData(rows);
+  add("TV · Waddah Attar Explosion","breakout",wae,wae?.signal??null);
+
+  const squeeze=squeezeMomentumData(rows);
+  add("TV · Squeeze Momentum","breakout",squeeze,squeeze?.signal??null);
+
+  const wt=waveTrendData(rows);
+  add("TV · WaveTrend","momentum",wt,wt?dir(wt.wt1-wt.wt2):null);
+
+  const chop=choppinessIndex(rows,14),adx=adxData(rows,14);
+  const chopSignal=chop!==null&&chop<61.8&&adx
+    ?(adx.plusDI>adx.minusDI?1:adx.minusDI>adx.plusDI?-1:0):0;
+  add("TV · Choppiness Index","regime",{value:chop,trendStrength:adx?.adx??null},chopSignal);
+
+  const vortex=vortexData(rows,14);
+  add("TV · Vortex Indicator","trend",vortex,vortex?dir(vortex.plus-vortex.minus):null);
+
+  const almaValue=alma(closes,9,0.85,6);
+  add("TV · ALMA 9","trend",almaValue,almaValue===null?null:dir(last-almaValue));
+
+  const kAtr=atr(rows,10),highest=hi(rows,20),lowest=lo(rows,20);
+  const longStop=highest===null||kAtr===null?null:highest-2*kAtr;
+  const shortStop=lowest===null||kAtr===null?null:lowest+2*kAtr;
+  const ckSignal=longStop===null||shortStop===null?null:last>longStop?1:last<shortStop?-1:0;
+  add("TV · Chande Kroll Stop-style","trend",{longStop,shortStop},ckSignal);
+
+  return list;
+}
+
 function metrics(candles){
  if(candles.length<55)return null;
  const closes=candles.map(x=>x.c),last=closes.at(-1);
@@ -247,6 +402,7 @@ function metrics(candles){
  for(const x of candles){const r=x.h-x.l,m=r?((x.c-x.l)-(x.h-x.c))/r:0;adl+=m*(Number(x.v)||0);adls.push(adl);}
  const chaikin=ema(adls,3)!==null&&ema(adls,10)!==null?ema(adls,3)-ema(adls,10):null;
  add("Chaikin ADL Oscillator","flow",chaikin,dir(chaikin));
+ const advancedIndicators=advancedIndicatorSet(candles,closes,last);
 
  const groupScore=g=>{const v=list.filter(x=>x.group===g&&x.signal!==null).map(x=>x.signal);return v.length?mean(v):0;};
  const trendScore=groupScore("trend"),momentumScore=groupScore("momentum"),breakoutScore=groupScore("breakout"),flowScore=groupScore("flow");
@@ -262,7 +418,7 @@ function metrics(candles){
  if(roc>.04)legacyScore+=.3;else if(roc<-.04)legacyScore-=.3;
  if(last>e21)legacyScore+=.25;else legacyScore-=.25;
  const recentVolume=candles.slice(-5).reduce((s,x)=>s+x.v,0)/5,baseVolume=candles.slice(-25,-5).reduce((s,x)=>s+x.v,0)/20;
- return {score:Number(score.toFixed(4)),legacyScore:Number(legacyScore.toFixed(4)),close:last,ema8:e8,ema21:e21,ema50:e50,rsi:strength,macdHistogram:hist,rocPct:roc,volumeRatio:baseVolume>0?recentVolume/baseVolume:null,indicators:list,indicatorCount:list.length,indicatorGroups:{trend:Number(trendScore.toFixed(3)),momentum:Number(momentumScore.toFixed(3)),breakout:Number(breakoutScore.toFixed(3)),flow:Number(flowScore.toFixed(3))}};
+ return {score:Number(score.toFixed(4)),legacyScore:Number(legacyScore.toFixed(4)),close:last,ema8:e8,ema21:e21,ema50:e50,rsi:strength,macdHistogram:hist,rocPct:roc,volumeRatio:baseVolume>0?recentVolume/baseVolume:null,indicators:list,indicatorCount:list.length,advancedIndicators,advancedIndicatorCount:advancedIndicators.length,indicatorGroups:{trend:Number(trendScore.toFixed(3)),momentum:Number(momentumScore.toFixed(3)),breakout:Number(breakoutScore.toFixed(3)),flow:Number(flowScore.toFixed(3))}};
 }
 
 function sign(n) { return n>0.15?1:n< -0.15?-1:0; }
@@ -326,6 +482,7 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
     lastClosedAt:n5.length?new Date((n5.at(-1).t+FIVE_MIN)*1000).toISOString():null,
     lastClosedPrice:n5.length?n5.at(-1).c:null,quoteFresh,candles5m:n5.length,frames,
     indicators:frames["5M"]?.indicators||[],indicatorCount:frames["5M"]?.indicatorCount||0,
+    advancedIndicators:frames["5M"]?.advancedIndicators||[],advancedIndicatorCount:frames["5M"]?.advancedIndicatorCount||0,
     bankRelativeStrength15mPct:bankRelative,indiaVix:Number.isFinite(vix)?vix:null,reasons,
     note:direction==="MIXED"?"Timeframes or data are not sufficiently aligned.":"Directional bias only; not an order or guaranteed outcome."
   };
@@ -350,7 +507,7 @@ function createIndicatorAccumulator() {
 
 function recordIndicatorWindow(accumulator, prediction, actual) {
   for (const timeframe of ["5M", "15M", "30M", "1H"]) {
-    const indicators = prediction.frames?.[timeframe]?.indicators || [];
+    const indicators = [...(prediction.frames?.[timeframe]?.indicators || []), ...(prediction.frames?.[timeframe]?.advancedIndicators || [])];
     const frame = accumulator[timeframe];
     for (const item of indicators) {
       if (!frame.has(item.name)) {
@@ -701,10 +858,12 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
       "30M": thirty.marketRegimes
     },
     indicatorSet: {
-      count: 30,
+      coreCount:30,
+      advancedCount:9,
+      count:39,
       names: ["SMA 20","SMA 50","EMA 9","EMA 21","EMA 50","EMA 100","MACD","RSI 14","Stochastic 14","Stoch RSI","CCI 20","Williams %R","ROC 12","Momentum 10","ADX / DI 14","Aroon 25","Ichimoku Cloud","Supertrend 10,3","Parabolic SAR","Bollinger %B 20,2","BB Squeeze Breakout","Keltner Channel","Donchian 20","ATR 14 Regime","Classic Pivot","Session VWAP","OBV Slope","MFI 14","Chaikin Money Flow 20","Chaikin ADL Oscillator"],
-      weighting: "Live model unchanged: Trend 35%, Momentum 30%, Breakout 20%, Volume/Flow 15%; ATR is diagnostic-only"
+      weighting: "Live core model unchanged: Trend 35%, Momentum 30%, Breakout 20%, Volume/Flow 15%; nine advanced TradingView-style indicators are research-only."
     },
-    caveat: "Accuracy is based on historical close-to-close direction and does not establish future profitability, SL/target performance or calibrated probability. Indicator selection is research-only; no live production weights are changed."
+    caveat: "Accuracy is based on historical close-to-close direction and does not establish future profitability, SL/target performance or calibrated probability. The nine advanced TradingView-style calculations are independent implementations of published concepts, not official TradingView data or copied Pine scripts. Research-only; no live production weights are changed."
   };
 }
