@@ -591,6 +591,7 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
     available: selectedIndicators.length >= 3,
     selectionTimeframe,
     selectedCount: selectedIndicators.length,
+    selectedNames: selectedIndicators.map(x => x.name),
     selectedIndicators,
     signals: selectedCounter.signals,
     coveragePct: holdoutWindows ? Number((selectedCounter.signals / holdoutWindows * 100).toFixed(1)) : 0,
