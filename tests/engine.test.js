@@ -73,7 +73,12 @@ test("blind holdout only scores exact same-session 15-minute outcomes",()=>{
   const rows=candles(1600,1);
   const report=backtestNiftyDirection({niftyCandles:rows});
   assert.equal(report.status,"BLIND_HOLDOUT_COMPLETE");
-  assert.equal(report.method.horizonMinutes,15);
+  assert.equal(report.horizonAnalysis["15M"].horizonMinutes,15);
+  assert.equal(report.horizonAnalysis["30M"].horizonMinutes,30);
+  assert.ok(report.horizonAnalysis["30M"].sample.holdoutWindows>0);
+  assert.ok(report.horizonAnalysis["15M"].marketRegimes);
+  assert.ok(report.horizonAnalysis["30M"].marketRegimes);
+  assert.equal(report.method.horizons.join(","),"15,30");
   assert.ok(report.sample.holdoutTradingDays>0);
   assert.ok(report.sample.eligibleWindows>0);
   assert.equal(report.sample.skippedNonContiguousWindows>=0,true);
