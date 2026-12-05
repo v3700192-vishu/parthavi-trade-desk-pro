@@ -74,6 +74,31 @@ async function getHistory(symbol){
     return normalizeCandles(data.candles,now);
   });
 }
+
+async function getBacktestHistory(symbol){
+  return cached("backtest-history:"+symbol,10*60*1000,async()=>{
+    const now=Math.floor(Date.now()/1000);
+    const rangeTo=now-300;
+    let lastError=null;
+    for(const days of [60,30]){
+      try{
+        const data=await fyers("/data/history",{
+          symbol,resolution:"5",date_format:"0",
+          range_from:now-days*86400,range_to:rangeTo,cont_flag:"1"
+        });
+        if(!Array.isArray(data.candles))throw new Error("FYERS_HISTORY_RESPONSE_INVALID");
+        const candles=normalizeCandles(data.candles,now);
+        if(candles.length<700)throw new Error("FYERS_BACKTEST_HISTORY_TOO_SHORT");
+        const coveredCalendarDays=candles.length
+          ?Math.max(1,Math.round((now-candles[0].t)/86400)):0;
+        return {candles,requestedDays:days,coveredCalendarDays};
+      }catch(error){
+        lastError=error;
+      }
+    }
+    throw lastError||new Error("FYERS_BACKTEST_HISTORY_UNAVAILABLE");
+  });
+}
 function istClock(){
   const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
   const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));
@@ -228,8 +253,12 @@ app.get("/api/backtest",async(req,res)=>{
     return requireToken(res);
   }
   try{
-    const [niftyCandles,bankCandles]=await Promise.all([getHistory("NSE:NIFTY50-INDEX"),getHistory("NSE:NIFTYBANK-INDEX")]);
-    const report=backtestNiftyDirection({niftyCandles,bankCandles});
+    const [niftyHistory,bankHistory]=await Promise.all([getBacktestHistory("NSE:NIFTY50-INDEX"),getBacktestHistory("NSE:NIFTYBANK-INDEX")]);
+    const report=backtestNiftyDirection({niftyCandles:niftyHistory.candles,bankCandles:bankHistory.candles});
+    report.dataSource="FYERS API v3 historical 5-minute candles";
+    report.sourceWindowDays=niftyHistory.coveredCalendarDays;
+    report.requestedHistoryDays=niftyHistory.requestedDays;
+    report.bankHistoryDays=bankHistory.coveredCalendarDays;
     console.log("[NIFTY_BLIND_BACKTEST]",JSON.stringify(report));
     if(browserView)return res.type("html").send(reportPage(report));
     return res.type("application/json").json({ok:true,report});
