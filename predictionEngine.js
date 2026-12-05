@@ -97,30 +97,164 @@ function rsi(values, period=14) {
   return 100-(100/(1+avgGain/avgLoss));
 }
 
-function metrics(candles) {
-  if(candles.length<55)return null;
-  const closes=candles.map(x=>x.c);
-  const e8=ema(closes,8), e21=ema(closes,21), e50=ema(closes,50);
-  const prior21=ema(closes.slice(0,-5),21);
-  const fastSeries=emaSeries(closes,12), slowSeries=emaSeries(closes,26);
-  const macdSeries=closes.map((_,i)=>fastSeries[i]===null||slowSeries[i]===null?null:fastSeries[i]-slowSeries[i]).filter(Number.isFinite);
-  const macdLine=macdSeries.at(-1);
-  const macdSignal=ema(macdSeries,9);
-  const hist=macdLine-(macdSignal??macdLine);
-  const strength=rsi(closes,14);
-  const last=closes.at(-1), prior=closes.at(-4);
-  const roc=prior?((last-prior)/prior)*100:0;
-  let score=0;
-  if(e8>e21)score+=0.7;else score-=0.7;
-  if(e21>e50)score+=0.6;else score-=0.6;
-  if(prior21!=null){if(e21>prior21)score+=0.45;else if(e21<prior21)score-=0.45;}
-  if(strength!=null){if(strength>55)score+=0.4;else if(strength<45)score-=0.4;}
-  if(hist>0)score+=0.45;else if(hist<0)score-=0.45;
-  if(roc>0.04)score+=0.3;else if(roc< -0.04)score-=0.3;
-  if(last>e21)score+=0.25;else score-=0.25;
-  const recentVol=candles.slice(-5).reduce((s,x)=>s+x.v,0)/5;
-  const baselineVol=candles.slice(-25,-5).reduce((s,x)=>s+x.v,0)/20;
-  return {score,close:last,ema8:e8,ema21:e21,ema50:e50,rsi:strength,macdHistogram:hist,rocPct:roc,volumeRatio:baselineVol>0?recentVol/baselineVol:null};
+function mean(v){return v.length?v.reduce((a,b)=>a+b,0)/v.length:null;}
+function sma(v,n){return v.length>=n?mean(v.slice(-n)):null;}
+function std(v){const m=mean(v);return m===null?null:Math.sqrt(mean(v.map(x=>(x-m)**2)));}
+function hi(r,n){return r.length>=n?Math.max(...r.slice(-n).map(x=>x.h)):null;}
+function lo(r,n){return r.length>=n?Math.min(...r.slice(-n).map(x=>x.l)):null;}
+function atr(r,n=14){
+ if(r.length<n+1)return null;const tr=[];
+ for(let i=r.length-n;i<r.length;i++){const c=r[i],p=r[i-1];tr.push(Math.max(c.h-c.l,Math.abs(c.h-p.c),Math.abs(c.l-p.c)));}
+ return mean(tr);
+}
+function rsiSeries(v,n=14){
+ const out=Array(v.length).fill(null);if(v.length<=n)return out;
+ let g=0,l=0;for(let i=1;i<=n;i++){const d=v[i]-v[i-1];if(d>0)g+=d;else l-=d;}
+ let ag=g/n,al=l/n;out[n]=al===0?100:100-100/(1+ag/al);
+ for(let i=n+1;i<v.length;i++){const d=v[i]-v[i-1];ag=(ag*(n-1)+Math.max(0,d))/n;al=(al*(n-1)+Math.max(0,-d))/n;out[i]=al===0?100:100-100/(1+ag/al);}
+ return out;
+}
+function adxData(r,n=14){
+ if(r.length<2*n+1)return null;const dx=[];
+ for(let end=n;end<r.length;end++){
+  let tr=0,up=0,dn=0;
+  for(let i=end-n+1;i<=end;i++){
+   const c=r[i],p=r[i-1],u=c.h-p.h,d=p.l-c.l;
+   if(u>d&&u>0)up+=u;if(d>u&&d>0)dn+=d;
+   tr+=Math.max(c.h-c.l,Math.abs(c.h-p.c),Math.abs(c.l-p.c));
+  }
+  if(tr){const pdi=100*up/tr,mdi=100*dn/tr;dx.push({dx:100*Math.abs(pdi-mdi)/(pdi+mdi||1),pdi,mdi});}
+ }
+ const tail=dx.slice(-n);return tail.length?{adx:mean(tail.map(x=>x.dx)),plusDI:tail.at(-1).pdi,minusDI:tail.at(-1).mdi}:null;
+}
+function aroonData(r,n=25){
+ if(r.length<n)return null;const a=r.slice(-n);let h=0,l=0;
+ for(let i=1;i<a.length;i++){if(a[i].h>=a[h].h)h=i;if(a[i].l<=a[l].l)l=i;}
+ return {up:100*(h+1)/n,down:100*(l+1)/n};
+}
+function supertrend(r,n=10,mult=3){
+ if(r.length<n+2)return null;
+ const tr=Array(r.length).fill(null);
+ for(let i=1;i<r.length;i++){const c=r[i],p=r[i-1];tr[i]=Math.max(c.h-c.l,Math.abs(c.h-p.c),Math.abs(c.l-p.c));}
+ let upper=null,lower=null,d=1;
+ for(let i=n;i<r.length;i++){
+  const av=mean(tr.slice(i-n+1,i+1));if(av===null)continue;
+  const mid=(r[i].h+r[i].l)/2,bu=mid+mult*av,bl=mid-mult*av,pc=r[i-1].c;
+  const fu=upper===null||bu<upper||pc>upper?bu:upper;
+  const fl=lower===null||bl>lower||pc<lower?bl:lower;
+  if(r[i].c>fu)d=1;else if(r[i].c<fl)d=-1;upper=fu;lower=fl;
+ }
+ return d;
+}
+function psar(r){
+ if(r.length<5)return null;let up=r[1].c>=r[0].c;
+ let sar=up?Math.min(r[0].l,r[1].l):Math.max(r[0].h,r[1].h);
+ let ep=up?Math.max(r[0].h,r[1].h):Math.min(r[0].l,r[1].l),af=0.02;
+ for(let i=2;i<r.length;i++){
+  const c=r[i],p=r[i-1],p2=r[i-2];sar+=af*(ep-sar);
+  if(up){sar=Math.min(sar,p.l,p2.l);if(c.l<sar){up=false;sar=ep;ep=c.l;af=.02;}else if(c.h>ep){ep=c.h;af=Math.min(.2,af+.02);}}
+  else{sar=Math.max(sar,p.h,p2.h);if(c.h>sar){up=true;sar=ep;ep=c.h;af=.02;}else if(c.l<ep){ep=c.l;af=Math.min(.2,af+.02);}}
+ }
+ return r.at(-1).c>sar?1:-1;
+}
+function metrics(candles){
+ if(candles.length<55)return null;
+ const closes=candles.map(x=>x.c),last=closes.at(-1);
+ const e8=ema(closes,8),e9=ema(closes,9),e21=ema(closes,21),e50=ema(closes,50),e100=ema(closes,100),prior21=ema(closes.slice(0,-5),21);
+ const fs=emaSeries(closes,12),ss=emaSeries(closes,26),macd=closes.map((_,i)=>fs[i]===null||ss[i]===null?null:fs[i]-ss[i]).filter(Number.isFinite);
+ const hist=macd.at(-1)-(ema(macd,9)??macd.at(-1)),strength=rsi(closes,14),prior=closes.at(-4),roc=prior?100*(last/prior-1):0;
+ const list=[],add=(name,group,value,signal)=>list.push({name,group,value:value===undefined?null:value,signal:signal===undefined?null:signal,ready:signal!==null&&signal!==undefined});
+ const dir=(x,up=0,dn=0)=>x===null||!Number.isFinite(x)?null:x>up?1:x<dn?-1:0;
+
+ // 1-6 moving averages
+ const sma20=sma(closes,20),sma50=sma(closes,50);
+ add("SMA 20","trend",sma20,dir(sma20===null?null:last-sma20));
+ add("SMA 50","trend",sma50,dir(sma50===null?null:last-sma50));
+ add("EMA 9","trend",e9,dir(e9===null?null:last-e9));
+ add("EMA 21","trend",e21,dir(e21===null?null:last-e21));
+ add("EMA 50","trend",e50,dir(e50===null?null:last-e50));
+ add("EMA 100","trend",e100,dir(e100===null?null:last-e100));
+
+ // 7-19 momentum and trend-momentum indicators
+ add("MACD","momentum",hist,dir(hist));
+ add("RSI 14","momentum",strength,dir(strength,55,45));
+ const hh=hi(candles,14),ll=lo(candles,14),stoch=hh!==null&&hh>ll?100*(last-ll)/(hh-ll):null;
+ add("Stochastic 14","momentum",stoch,dir(stoch,55,45));
+ const rv=rsiSeries(closes,14).filter(Number.isFinite).slice(-14);
+ const srsi=rv.length===14&&Math.max(...rv)>Math.min(...rv)?100*(rv.at(-1)-Math.min(...rv))/(Math.max(...rv)-Math.min(...rv)):null;
+ add("Stoch RSI","momentum",srsi,dir(srsi,60,40));
+ const typ=candles.slice(-20).map(x=>(x.h+x.l+x.c)/3),tm=mean(typ),md=tm===null?null:mean(typ.map(x=>Math.abs(x-tm)));
+ const cci=md?((typ.at(-1)-tm)/(0.015*md)):null;
+ add("CCI 20","momentum",cci,dir(cci,50,-50));
+ const wh=hi(candles,14),wl=lo(candles,14),wr=wh!==null&&wh>wl?-100*(wh-last)/(wh-wl):null;
+ add("Williams %R","momentum",wr,wr===null?null:wr>-50?1:wr<-50?-1:0);
+ const roc12=closes.length>12?100*(last/closes.at(-13)-1):null;
+ add("ROC 12","momentum",roc12,dir(roc12));
+ const mom=closes.length>10?last-closes.at(-11):null;
+ add("Momentum 10","momentum",mom,dir(mom));
+ const ax=adxData(candles,14),adxSignal=ax===null?null:ax.adx>=18?(ax.plusDI>ax.minusDI?1:ax.minusDI>ax.plusDI?-1:0):0;
+ add("ADX / DI 14","momentum",ax,adxSignal);
+ const ar=aroonData(candles,25);
+ add("Aroon 25","trend",ar,ar?dir(ar.up-ar.down,15,-15):null);
+ const th=hi(candles,9),tl=lo(candles,9),kh=hi(candles,26),kl=lo(candles,26),bh=hi(candles,52),bl=lo(candles,52);
+ const tenkan=th===null?null:(th+tl)/2,kijun=kh===null?null:(kh+kl)/2,spanA=tenkan!==null&&kijun!==null?(tenkan+kijun)/2:null,spanB=bh===null?null:(bh+bl)/2;
+ const ichi=spanA!==null&&spanB!==null?{tenkan,kijun,spanA,spanB}:null;
+ const ichiSignal=ichi?(last>Math.max(spanA,spanB)&&tenkan>kijun?1:last<Math.min(spanA,spanB)&&tenkan<kijun?-1:0):null;
+ add("Ichimoku Cloud","trend",ichi,ichiSignal);
+ const st=supertrend(candles,10,3);add("Supertrend 10,3","trend",st,st);
+ const sar=psar(candles);add("Parabolic SAR","trend",sar,sar);
+
+ // 20-25 volatility, breakout and pivot indicators
+ const mid=sma20,sd=std(closes.slice(-20)),bu=mid!==null&&sd!==null?mid+2*sd:null,bd=mid!==null&&sd!==null?mid-2*sd:null;
+ const pctB=bu!==null&&bu>bd?(last-bd)/(bu-bd):null;
+ add("Bollinger %B 20,2","breakout",pctB,dir(pctB,.55,.45));
+ const width=mid?100*(bu-bd)/mid:null,priorWidths=[];
+ if(closes.length>=40)for(let end=closes.length-10;end<closes.length-1;end++){const q=closes.slice(end-19,end+1),m=mean(q),s=std(q);if(m&&s!==null)priorWidths.push(400*s/m);}
+ const pw=mean(priorWidths),squeeze=bu!==null&&pw!==null&&width>pw*1.05?(last>bu?1:last<bd?-1:0):0;
+ add("BB Squeeze Breakout","breakout",width,squeeze);
+ const av20=atr(candles,20),kc=e21!==null&&av20!==null?{upper:e21+1.5*av20,lower:e21-1.5*av20}:null;
+ add("Keltner Channel","breakout",kc,kc?(last>kc.upper?1:last<kc.lower?-1:0):null);
+ const priorRows=candles.length>=21?candles.slice(-21,-1):[],don=priorRows.length===20?{upper:Math.max(...priorRows.map(x=>x.h)),lower:Math.min(...priorRows.map(x=>x.l))}:null;
+ add("Donchian 20","breakout",don,don?(last>don.upper?1:last<don.lower?-1:0):null);
+ const av=atr(candles,14);add("ATR 14 Regime","volatility",av===null?null:Number((100*av/last).toFixed(4)),null);
+ const day=istDate(candles.at(-1).t),priorBars=candles.filter(x=>istDate(x.t)<day),priorDay=priorBars.length?istDate(priorBars.at(-1).t):null,priorSession=priorDay?priorBars.filter(x=>istDate(x.t)===priorDay):[];
+ const pivot=priorSession.length?{p:(Math.max(...priorSession.map(x=>x.h))+Math.min(...priorSession.map(x=>x.l))+priorSession.at(-1).c)/3}:null;
+ add("Classic Pivot","breakout",pivot,pivot?dir(last-pivot.p):null);
+
+ // 26-30 volume / money-flow indicators
+ const today=candles.filter(x=>istDate(x.t)===day),todayVol=today.reduce((s,x)=>s+(Number(x.v)||0),0);
+ const vwap=todayVol?today.reduce((s,x)=>s+((x.h+x.l+x.c)/3)*(Number(x.v)||0),0)/todayVol:null;
+ add("Session VWAP","flow",vwap,dir(vwap===null?null:last-vwap));
+ const obvBars=candles.slice(-21);let obv=0,obvArr=[];
+ for(let i=1;i<obvBars.length;i++){const d=obvBars[i].c-obvBars[i-1].c;obv+=d>0?(Number(obvBars[i].v)||0):d<0?-(Number(obvBars[i].v)||0):0;obvArr.push(obv);}
+ const obvDelta=obvArr.length>=10?obvArr.at(-1)-obvArr.at(-10):null;
+ add("OBV Slope","flow",obvDelta,dir(obvDelta));
+ let pos=0,neg=0;
+ if(candles.length>=15)for(let i=candles.length-14;i<candles.length;i++){const c=candles[i],p=candles[i-1],f=((c.h+c.l+c.c)/3)*(Number(c.v)||0);if(c.c>p.c)pos+=f;else if(c.c<p.c)neg+=f;}
+ const mfi=pos+neg>0?100*pos/(pos+neg):null;add("MFI 14","flow",mfi,dir(mfi,55,45));
+ const cb=candles.slice(-20),cv=cb.reduce((s,x)=>s+(Number(x.v)||0),0);
+ const cf=cb.reduce((s,x)=>{const r=x.h-x.l,m=r?((x.c-x.l)-(x.h-x.c))/r:0;return s+m*(Number(x.v)||0);},0);
+ const cmf=cv?cf/cv:null;add("Chaikin Money Flow 20","flow",cmf,dir(cmf,.05,-.05));
+ let adl=0,adls=[];
+ for(const x of candles){const r=x.h-x.l,m=r?((x.c-x.l)-(x.h-x.c))/r:0;adl+=m*(Number(x.v)||0);adls.push(adl);}
+ const chaikin=ema(adls,3)!==null&&ema(adls,10)!==null?ema(adls,3)-ema(adls,10):null;
+ add("Chaikin ADL Oscillator","flow",chaikin,dir(chaikin));
+
+ const groupScore=g=>{const v=list.filter(x=>x.group===g&&x.signal!==null).map(x=>x.signal);return v.length?mean(v):0;};
+ const trendScore=groupScore("trend"),momentumScore=groupScore("momentum"),breakoutScore=groupScore("breakout"),flowScore=groupScore("flow");
+ const score=.35*trendScore+.30*momentumScore+.20*breakoutScore+.15*flowScore;
+
+ // Keep the original seven-rule score for same-sample comparison.
+ let legacyScore=0;
+ if(e8>e21)legacyScore+=.7;else legacyScore-=.7;
+ if(e21>e50)legacyScore+=.6;else legacyScore-=.6;
+ if(prior21!=null){if(e21>prior21)legacyScore+=.45;else if(e21<prior21)legacyScore-=.45;}
+ if(strength!=null){if(strength>55)legacyScore+=.4;else if(strength<45)legacyScore-=.4;}
+ if(hist>0)legacyScore+=.45;else if(hist<0)legacyScore-=.45;
+ if(roc>.04)legacyScore+=.3;else if(roc<-.04)legacyScore-=.3;
+ if(last>e21)legacyScore+=.25;else legacyScore-=.25;
+ const rv=candles.slice(-5).reduce((s,x)=>s+x.v,0)/5,bv=candles.slice(-25,-5).reduce((s,x)=>s+x.v,0)/20;
+ return {score:Number(score.toFixed(4)),legacyScore:Number(legacyScore.toFixed(4)),close:last,ema8:e8,ema21:e21,ema50:e50,rsi:strength,macdHistogram:hist,rocPct:roc,volumeRatio:bv>0?rv/bv:null,indicators:list,indicatorCount:list.length,indicatorGroups:{trend:Number(trendScore.toFixed(3)),momentum:Number(momentumScore.toFixed(3)),breakout:Number(breakoutScore.toFixed(3)),flow:Number(flowScore.toFixed(3))}};
 }
 
 function sign(n) { return n>0.15?1:n< -0.15?-1:0; }
