@@ -1043,7 +1043,7 @@ function runTopDownAlignmentBacktest({ rows, holdoutStart, holdoutEnd = rows.len
     biasSetupEntry: createTopDownResult()
   };
   let skippedNonContiguous = 0;
-  for (let i = Math.max(700, holdoutStart); i + horizonBars < rows.length; i += horizonBars) {
+  for (let i = Math.max(700, holdoutStart); i + horizonBars < Math.min(rows.length, holdoutEnd); i += horizonBars) {
     const current = rows[i], target = rows[i + horizonBars];
     if (target.t - current.t !== horizonMinutes * 60 || istDate(target.t) !== istDate(current.t)) {
       skippedNonContiguous++;
