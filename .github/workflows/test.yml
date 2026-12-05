@@ -2,7 +2,7 @@ name: Node Tests
 
 on:
   push:
-    branches: [main, nifty-direction-ai]
+    branches: [main, nifty-direction-ai, nifty-direction-ai-research]
   pull_request:
     branches: [main]
 
