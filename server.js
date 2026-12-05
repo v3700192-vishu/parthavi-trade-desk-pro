@@ -158,15 +158,68 @@ app.get("/api/prediction",async(req,res)=>{
     res.status(502).json({ok:false,error:"FYERS_DATA_UNAVAILABLE",message:lastError});
   }
 });
+function reportPage(report){
+  const esc=value=>String(value??"—").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  const pct=value=>value===null||value===undefined?"N/A":Number(value).toFixed(1)+"%";
+  const accuracy=report.model?.accuracyPct;
+  const ci=report.model?.accuracy95CI
+    ?report.model.accuracy95CI.lowerPct+"% – "+report.model.accuracy95CI.upperPct+"%"
+    :"N/A";
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PARTHAVI NIFTY Blind Test</title>
+  <style>
+  *{box-sizing:border-box}body{margin:0;padding:22px 14px;background:#090609;color:#fff;font-family:Arial,sans-serif}
+  main{max-width:650px;margin:0 auto;border:1px solid #6c4d27;border-radius:20px;padding:22px;background:linear-gradient(145deg,#2b1119,#150a0e)}
+  h1{font-size:25px;margin:4px 0 8px;color:#ffdf68}.sub,.note{color:#c9b7be;font-size:12px;line-height:1.55}
+  .hero{text-align:center;padding:18px 0}.hero b{display:block;font-size:46px;color:#ffe06a}.hero span{font-size:10px;color:#d7c5cb;letter-spacing:.12em}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  .cell{padding:13px;border:1px solid #584021;border-radius:12px;background:#160b10}.cell small{display:block;color:#c8b6bd;font-size:10px}.cell strong{display:block;margin-top:6px;color:#ffedb0;font-size:17px;overflow-wrap:anywhere}
+  .baseline{display:flex;justify-content:space-between;padding:15px 0;border-top:1px solid #584021;margin-top:15px;gap:10px}.baseline strong{color:#ffdf68}
+  a{display:block;text-decoration:none;text-align:center;border-radius:12px;padding:14px;margin-top:18px;background:#f2d04a;color:#210d10;font-weight:bold}
+  @media(max-width:380px){main{padding:16px}.grid{gap:7px}.hero b{font-size:38px}}
+  </style><main><div class="sub">PARTHAVI MARKET INTELLIGENCE · HISTORICAL VALIDATION</div>
+  <h1>NIFTY Blind Test Report</h1><div class="sub">Chronological 70/30 holdout · 15-minute close direction · FYERS historical 5-minute candles</div>
+  <div class="hero"><span>MODEL BLIND ACCURACY</span><b>${esc(pct(accuracy))}</b><div class="sub">${esc(report.model?.signals??0)} scored signals · ${esc(report.sample?.eligibleWindows??0)} eligible windows · ${esc(report.sample?.holdoutTradingDays??0)} holdout sessions</div></div>
+  <div class="grid">
+   <div class="cell"><small>Correct signals</small><strong>${esc(report.model?.hits??0)}</strong></div>
+   <div class="cell"><small>Wrong signals</small><strong>${esc(report.model?.misses??0)}</strong></div>
+   <div class="cell"><small>Signal coverage</small><strong>${esc(pct(report.model?.coveragePct))}</strong></div>
+   <div class="cell"><small>95% confidence interval</small><strong>${esc(ci)}</strong></div>
+   <div class="cell"><small>Bullish accuracy</small><strong>${esc(pct(report.model?.bullish?.accuracyPct))} · ${esc(report.model?.bullish?.signals??0)} signals</strong></div>
+   <div class="cell"><small>Bearish accuracy</small><strong>${esc(pct(report.model?.bearish?.accuracyPct))} · ${esc(report.model?.bearish?.signals??0)} signals</strong></div>
+  </div>
+  <div class="baseline"><span>15-minute momentum baseline</span><strong>${esc(pct(report.momentumBaseline?.accuracyPct))} · ${esc(report.momentumBaseline?.signals??0)} signals</strong></div>
+  <div class="note">Source bars: ${esc(report.sample?.sourceBars??0)} · Warm-up bars: ${esc(report.sample?.warmupBars??0)} · Holdout bars: ${esc(report.sample?.holdoutBars??0)} · Skipped gap windows: ${esc(report.sample?.skippedNonContiguousWindows??0)}.</div>
+  <p class="note">This is a historical close-to-close direction test, not an intrabar stop-loss/target hit-rate or a profit guarantee. Small samples have wide uncertainty.</p>
+  <a href="/">RETURN TO NIFTY DASHBOARD</a></main></html>`;
+}
+function connectRequiredPage(){
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect FYERS</title>
+  <body style="margin:0;padding:24px;background:#0b070a;color:#fff;font:16px Arial;text-align:center"><h2 style="color:#ffe16c">FYERS connection required</h2><p>Connect FYERS first. After login, open the blind test link again.</p><a style="display:inline-block;padding:14px 20px;border-radius:12px;background:#f1d04c;color:#211014;text-decoration:none;font-weight:bold" href="/api/fyers/connect">CONNECT FYERS</a><p><a style="color:#ffe16c" href="/">Return to dashboard</a></p></body></html>`;
+}
+function errorPage(message){
+  const safe=String(message||"Backtest unavailable").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
+  return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0;padding:24px;background:#0b070a;color:#fff;font:15px Arial"><h2 style="color:#ffdf68">Blind test could not finish</h2><p>${safe}</p><a style="color:#ffdf68" href="/">Return to dashboard</a></body></html>`;
+}
 app.get("/api/backtest",async(req,res)=>{
   noStore(res);
-  if(!requireToken(res))return;
+  const browserView=req.accepts(["html","json"])==="html";
+  if(!accessToken){
+    if(browserView)return res.status(401).type("html").send(connectRequiredPage());
+    return requireToken(res);
+  }
   try{
     const [niftyCandles,bankCandles]=await Promise.all([getHistory("NSE:NIFTY50-INDEX"),getHistory("NSE:NIFTYBANK-INDEX")]);
     const report=backtestNiftyDirection({niftyCandles,bankCandles});
     console.log("[NIFTY_BLIND_BACKTEST]",JSON.stringify(report));
-    res.json({ok:true,report});
-  }catch(error){lastError=String(error.message||error).slice(0,180);console.log("[NIFTY_BLIND_BACKTEST_ERROR]",lastError);res.status(502).json({ok:false,error:"FYERS_BACKTEST_UNAVAILABLE",message:lastError});}
+    if(browserView)return res.type("html").send(reportPage(report));
+    return res.type("application/json").json({ok:true,report});
+  }catch(error){
+    lastError=String(error.message||error).slice(0,180);
+    console.log("[NIFTY_BLIND_BACKTEST_ERROR]",lastError);
+    if(browserView)return res.status(502).type("html").send(errorPage(lastError));
+    return res.status(502).type("application/json").json({ok:false,error:"FYERS_BACKTEST_UNAVAILABLE",message:lastError});
+  }
 });
 app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 app.listen(PORT,"0.0.0.0",()=>console.log("PARTHAVI NIFTY DIRECTION AI listening on "+PORT));
