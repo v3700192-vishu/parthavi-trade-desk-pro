@@ -181,32 +181,96 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
   };
 }
 
+function wilsonInterval(hits, total) {
+  if (!total) return null;
+  const z = 1.96;
+  const p = hits / total;
+  const den = 1 + (z*z)/total;
+  const center = (p + (z*z)/(2*total)) / den;
+  const half = z * Math.sqrt((p*(1-p) + (z*z)/(4*total)) / total) / den;
+  return {
+    lowerPct: Number((Math.max(0, center-half)*100).toFixed(1)),
+    upperPct: Number((Math.min(1, center+half)*100).toFixed(1))
+  };
+}
+
 export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
   const rows=normalizeCandles(niftyCandles,Infinity);
-  if(rows.length<320)return {status:"INSUFFICIENT_HISTORY",samples:0};
+  if(rows.length<320)return {status:"INSUFFICIENT_HISTORY",sourceBars:rows.length,holdoutWindows:0};
   const holdoutStart=Math.floor(rows.length*0.7);
   const bankRows=normalizeCandles(bankCandles,Infinity);
-  let calls=0,hits=0,baselineCalls=0,baselineHits=0,eligible=0;
+  let signals=0,hits=0,baselineSignals=0,baselineHits=0,eligible=0,skippedNonContiguous=0;
+  let bullishSignals=0,bullishHits=0,bearishSignals=0,bearishHits=0;
+  let actualUp=0,actualDown=0;
+  const holdoutDays=new Set();
   for(let i=Math.max(700,holdoutStart);i<rows.length-3;i+=3){
-    const sample=rows.slice(0,i+1);
-    const bank=bankRows.filter(x=>x.t<=sample.at(-1).t);
-    const fakeQuote={tt:sample.at(-1).t+300,lp:sample.at(-1).c};
-    const p=buildNiftyDirection({niftyCandles:sample,bankCandles:bank,niftyQuote:fakeQuote,now:(sample.at(-1).t+300)*1000});
-    const actual=rows[i+3].c>rows[i].c?1:rows[i+3].c<rows[i].c?-1:0;
-    if(actual===0)continue;
+    const current=rows[i];
+    const target=rows[i+3];
+    // A valid 15-minute outcome must be exactly three 5-minute bars later
+    // and remain within the same NSE trading session.
+    if(target.t-current.t!==15*60 || istDate(target.t)!==istDate(current.t)){
+      skippedNonContiguous++;
+      continue;
+    }
     eligible++;
+    holdoutDays.add(istDate(current.t));
+    const sample=rows.slice(0,i+1);
+    const bank=bankRows.filter(x=>x.t<=current.t);
+    const p=buildNiftyDirection({
+      niftyCandles:sample,bankCandles:bank,niftyQuote:null,now:(current.t+FIVE_MIN)*1000
+    });
+    const actual=target.c>current.c?1:target.c<current.c?-1:0;
+    if(actual===0)continue;
+    if(actual>0)actualUp++;else actualDown++;
     const predicted=p.direction==="BULLISH"?1:p.direction==="BEARISH"?-1:0;
-    if(predicted){calls++;if(predicted===actual)hits++;}
-    const base=rows[i].c>rows[i-3].c?1:rows[i].c<rows[i-3].c?-1:0;
-    if(base){baselineCalls++;if(base===actual)baselineHits++;}
+    if(predicted){
+      signals++;
+      if(predicted===actual)hits++;
+      if(predicted>0){bullishSignals++;if(predicted===actual)bullishHits++;}
+      else{bearishSignals++;if(predicted===actual)bearishHits++;}
+    }
+    // Simple momentum benchmark: prior 15-minute close-to-close direction.
+    const prior=rows[i-3];
+    if(prior && current.t-prior.t===15*60 && istDate(prior.t)===istDate(current.t)){
+      const base=current.c>prior.c?1:current.c<prior.c?-1:0;
+      if(base){baselineSignals++;if(base===actual)baselineHits++;}
+    }
   }
+  const accuracyPct=signals?Number((hits/signals*100).toFixed(1)):null;
+  const baselineAccuracyPct=baselineSignals?Number((baselineHits/baselineSignals*100).toFixed(1)):null;
   return {
-    status:"EXPLORATORY_HOLDOUT",
-    horizonMinutes:15,
-    split:"Chronological 70% history / final 30% holdout",
-    holdoutWindows:eligible,
-    model:{signals:calls,coveragePct:eligible?Number((calls/eligible*100).toFixed(1)):0,accuracyPct:calls?Number((hits/calls*100).toFixed(1)):null,hits},
-    persistenceBaseline:{signals:baselineCalls,coveragePct:eligible?Number((baselineCalls/eligible*100).toFixed(1)):0,accuracyPct:baselineCalls?Number((baselineHits/baselineCalls*100).toFixed(1)):null,hits:baselineHits},
-    caveat:"Exploratory only; requires session-block confidence intervals, more holdout days, and fresh data validation before live use."
+    status:"BLIND_HOLDOUT_COMPLETE",
+    instrument:"NIFTY",
+    dataSource:"FYERS_HISTORICAL_5M",
+    evaluation:"15-minute close-to-close direction; not intrabar SL/target hit-rate",
+    method:{
+      split:"Chronological first 70% warm-up / final 30% blind holdout",
+      horizonMinutes:15,
+      predictionStepMinutes:15,
+      candlesUsed:"Only completed 5-minute candles available at each prediction point",
+      sessionRule:"Target candle must be exactly 3 bars / 15 minutes later in the same NSE session",
+      quoteHandling:"No synthetic live quote; historical candles only"
+    },
+    sample:{
+      sourceBars:rows.length,
+      warmupBars:holdoutStart,
+      holdoutBars:rows.length-holdoutStart,
+      holdoutTradingDays:holdoutDays.size,
+      eligibleWindows:eligible,
+      skippedNonContiguousWindows:skippedNonContiguous
+    },
+    model:{
+      signals,coveragePct:eligible?Number((signals/eligible*100).toFixed(1)):0,
+      hits,misses:signals-hits,accuracyPct,accuracy95CI:wilsonInterval(hits,signals),
+      bullish:{signals:bullishSignals,hits:bullishHits,accuracyPct:bullishSignals?Number((bullishHits/bullishSignals*100).toFixed(1)):null},
+      bearish:{signals:bearishSignals,hits:bearishHits,accuracyPct:bearishSignals?Number((bearishHits/bearishSignals*100).toFixed(1)):null}
+    },
+    momentumBaseline:{
+      signals:baselineSignals,coveragePct:eligible?Number((baselineSignals/eligible*100).toFixed(1)):0,
+      hits:baselineHits,misses:baselineSignals-baselineHits,accuracyPct:baselineAccuracyPct,
+      accuracy95CI:wilsonInterval(baselineHits,baselineSignals)
+    },
+    outcomeDistribution:{upWindows:actualUp,downWindows:actualDown},
+    caveat:"Historical holdout is exploratory. Accuracy is measured on 15-minute close direction and does not establish future profitability or SL/target performance."
   };
 }
