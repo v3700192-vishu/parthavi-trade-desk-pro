@@ -172,6 +172,8 @@ test("blind holdout includes separate barrier metrics and logistic research base
     assert.ok(report.topDownAlignment[timeframe].biasSetupEntry.barrier);
     assert.ok(report.topDownAlignment[timeframe].biasSetup.byMarketRegime);
     assert.ok(report.topDownAlignment[timeframe].biasSetupEntry.byMarketRegime);
+    assert.ok(Array.isArray(report.annualForwardValidation.folds));
+    assert.ok(report.annualForwardValidation.method.includes("Annual chronological"));
     assert.equal(result.barrierAnalysis.targetPoints, 30);
     assert.equal(result.barrierAnalysis.stopPoints, 15);
     assert.ok(result.barrierAnalysis.signals.model);
