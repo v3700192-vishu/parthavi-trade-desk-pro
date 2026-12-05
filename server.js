@@ -161,36 +161,55 @@ app.get("/api/prediction",async(req,res)=>{
 function reportPage(report){
   const esc=value=>String(value??"—").replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
   const pct=value=>value===null||value===undefined?"N/A":Number(value).toFixed(1)+"%";
-  const accuracy=report.model?.accuracyPct;
-  const ci=report.model?.accuracy95CI
-    ?report.model.accuracy95CI.lowerPct+"% – "+report.model.accuracy95CI.upperPct+"%"
-    :"N/A";
+  const horizons=report.horizonAnalysis||{};
+  const horizonCards=Object.entries(horizons).map(([label,item])=>`
+    <section class="panel"><h2>${esc(label)} FORECAST</h2>
+      <div class="grid">
+        <div class="cell"><small>Model accuracy</small><strong>${esc(pct(item.model?.accuracyPct))}</strong></div>
+        <div class="cell"><small>Momentum baseline</small><strong>${esc(pct(item.momentumBaseline?.accuracyPct))}</strong></div>
+        <div class="cell"><small>Legacy model</small><strong>${esc(pct(item.legacyModel?.accuracyPct))}</strong></div>
+        <div class="cell"><small>Coverage / sample</small><strong>${esc(pct(item.model?.coveragePct))} · ${esc(item.sample?.holdoutWindows??0)} windows</strong></div>
+        <div class="cell"><small>Selected research combination</small><strong>${esc(pct(item.indicatorDiagnostics?.selectedEnsemble?.accuracyPct))}</strong></div>
+        <div class="cell"><small>Selected combination coverage</small><strong>${esc(pct(item.indicatorDiagnostics?.selectedEnsemble?.coveragePct))}</strong></div>
+      </div>
+      <div class="sub">Selected indicators: ${esc((item.indicatorDiagnostics?.selectedEnsemble?.selectedIndicators||[]).map(x=>x.name).join(", ")||"No stable candidate passed calibration")}</div>
+      <h3>Market regime holdout</h3>
+      <table><tr><th>Regime</th><th>Windows</th><th>Model</th><th>Momentum</th></tr>
+      ${Object.entries(item.marketRegimes||{}).map(([name,r])=>`<tr><td>${esc(name)}</td><td>${esc(r.windows)}</td><td>${esc(pct(r.model?.accuracyPct))}</td><td>${esc(pct(r.momentum?.accuracyPct))}</td></tr>`).join("")||"<tr><td colspan='4'>No regime observations</td></tr>"}
+      </table>
+      <h3>Top indicators by timeframe</h3>
+      ${["5M","15M","30M","1H"].map(tf=>`<div class="sub">${tf}</div><table><tr><th>Indicator</th><th>Signals</th><th>Accuracy</th><th>95% CI</th></tr>
+      ${(item.indicatorDiagnostics?.blindHoldout?.byTimeframe?.[tf]||[]).slice(0,5).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.signals)}</td><td>${esc(pct(x.accuracyPct))}</td><td>${esc(x.accuracy95CI?.lowerPct)}–${esc(x.accuracy95CI?.upperPct)}%</td></tr>`).join("")}</table>`).join("")}
+    </section>`).join("");
+  const top=item=>item?.accuracy95CI?`${item.accuracy95CI.lowerPct}% – ${item.accuracy95CI.upperPct}%`:"N/A";
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>PARTHAVI NIFTY Blind Test</title>
   <style>
   *{box-sizing:border-box}body{margin:0;padding:22px 14px;background:#090609;color:#fff;font-family:Arial,sans-serif}
-  main{max-width:650px;margin:0 auto;border:1px solid #6c4d27;border-radius:20px;padding:22px;background:linear-gradient(145deg,#2b1119,#150a0e)}
-  h1{font-size:25px;margin:4px 0 8px;color:#ffdf68}.sub,.note{color:#c9b7be;font-size:12px;line-height:1.55}
-  .hero{text-align:center;padding:18px 0}.hero b{display:block;font-size:46px;color:#ffe06a}.hero span{font-size:10px;color:#d7c5cb;letter-spacing:.12em}
-  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
-  .cell{padding:13px;border:1px solid #584021;border-radius:12px;background:#160b10}.cell small{display:block;color:#c8b6bd;font-size:10px}.cell strong{display:block;margin-top:6px;color:#ffedb0;font-size:17px;overflow-wrap:anywhere}
+  main{max-width:760px;margin:0 auto;border:1px solid #6c4d27;border-radius:20px;padding:22px;background:linear-gradient(145deg,#2b1119,#150a0e)}
+  h1{font-size:25px;margin:4px 0 8px;color:#ffdf68}h2{font-size:16px;color:#ffdf68;margin:0 0 12px}h3{font-size:12px;color:#f1dca2;margin:18px 0 8px}
+  .sub,.note{color:#c9b7be;font-size:12px;line-height:1.55}.hero{text-align:center;padding:18px 0}.hero b{display:block;font-size:46px;color:#ffe06a}.hero span{font-size:10px;color:#d7c5cb;letter-spacing:.12em}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.cell{padding:13px;border:1px solid #584021;border-radius:12px;background:#160b10}.cell small{display:block;color:#c8b6bd;font-size:10px}.cell strong{display:block;margin-top:6px;color:#ffedb0;font-size:16px;overflow-wrap:anywhere}
+  .panel{border-top:1px solid #584021;margin-top:18px;padding-top:18px}table{width:100%;border-collapse:collapse;font-size:11px;margin:5px 0 12px}td,th{text-align:left;padding:7px 4px;border-bottom:1px solid #49323a}th{color:#f2d97e}td{color:#e1d4d8}
   .baseline{display:flex;justify-content:space-between;padding:15px 0;border-top:1px solid #584021;margin-top:15px;gap:10px}.baseline strong{color:#ffdf68}
   a{display:block;text-decoration:none;text-align:center;border-radius:12px;padding:14px;margin-top:18px;background:#f2d04a;color:#210d10;font-weight:bold}
-  @media(max-width:380px){main{padding:16px}.grid{gap:7px}.hero b{font-size:38px}}
+  @media(max-width:420px){main{padding:16px}.grid{gap:7px}.hero b{font-size:38px}table{font-size:10px}td,th{padding:6px 2px}}
   </style><main><div class="sub">PARTHAVI MARKET INTELLIGENCE · HISTORICAL VALIDATION</div>
-  <h1>NIFTY Blind Test Report</h1><div class="sub">Chronological 70/30 holdout · 15-minute close direction · FYERS historical 5-minute candles</div>
-  <div class="hero"><span>MODEL BLIND ACCURACY</span><b>${esc(pct(accuracy))}</b><div class="sub">${esc(report.model?.signals??0)} scored signals · ${esc(report.sample?.eligibleWindows??0)} eligible windows · ${esc(report.sample?.holdoutTradingDays??0)} holdout sessions</div></div>
+  <h1>NIFTY Blind Test Report</h1><div class="sub">Chronological 70/30 calibration and untouched holdout · 15M / 30M close direction · ${esc(report.dataSource||"historical 5-minute candles")}</div>
+  <div class="hero"><span>15M MODEL BLIND ACCURACY</span><b>${esc(pct(report.model?.accuracyPct))}</b><div class="sub">${esc(report.model?.signals??0)} scored signals · ${esc(report.sample?.eligibleWindows??0)} eligible windows · ${esc(report.sample?.holdoutTradingDays??0)} holdout sessions</div></div>
   <div class="grid">
    <div class="cell"><small>Correct signals</small><strong>${esc(report.model?.hits??0)}</strong></div>
    <div class="cell"><small>Wrong signals</small><strong>${esc(report.model?.misses??0)}</strong></div>
    <div class="cell"><small>Signal coverage</small><strong>${esc(pct(report.model?.coveragePct))}</strong></div>
-   <div class="cell"><small>95% confidence interval</small><strong>${esc(ci)}</strong></div>
-   <div class="cell"><small>Bullish accuracy</small><strong>${esc(pct(report.model?.bullish?.accuracyPct))} · ${esc(report.model?.bullish?.signals??0)} signals</strong></div>
-   <div class="cell"><small>Bearish accuracy</small><strong>${esc(pct(report.model?.bearish?.accuracyPct))} · ${esc(report.model?.bearish?.signals??0)} signals</strong></div>
+   <div class="cell"><small>95% confidence interval</small><strong>${esc(top(report.model))}</strong></div>
+   <div class="cell"><small>Bullish accuracy</small><strong>${esc(pct(report.horizonAnalysis?.["15M"]?.bullish?.accuracyPct))}</strong></div>
+   <div class="cell"><small>Bearish accuracy</small><strong>${esc(pct(report.horizonAnalysis?.["15M"]?.bearish?.accuracyPct))}</strong></div>
   </div>
-  <div class="baseline"><span>15-minute momentum baseline</span><strong>${esc(pct(report.momentumBaseline?.accuracyPct))} · ${esc(report.momentumBaseline?.signals??0)} signals</strong></div>
-  <div class="note">Source bars: ${esc(report.sample?.sourceBars??0)} · Warm-up bars: ${esc(report.sample?.warmupBars??0)} · Holdout bars: ${esc(report.sample?.holdoutBars??0)} · Skipped gap windows: ${esc(report.sample?.skippedNonContiguousWindows??0)}.</div>
-  <p class="note">This is a historical close-to-close direction test, not an intrabar stop-loss/target hit-rate or a profit guarantee. Small samples have wide uncertainty.</p>
+  <div class="baseline"><span>15M momentum baseline</span><strong>${esc(pct(report.momentumBaseline?.accuracyPct))} · ${esc(report.momentumBaseline?.signals??0)} signals</strong></div>
+  <div class="baseline"><span>15M legacy model</span><strong>${esc(pct(report.legacyModel?.accuracyPct))} · ${esc(report.legacyModel?.signals??0)} signals</strong></div>
+  ${horizonCards}
+  <p class="note">Source bars: ${esc(report.sample?.sourceBars??0)} · Calibration bars: ${esc(report.sample?.calibrationBars??0)} · Holdout bars: ${esc(report.sample?.holdoutBars??0)}. A market-regime or indicator result is useful only when its signal count and uncertainty are considered.</p>
+  <p class="note">This is a historical close-to-close direction test, not an intrabar stop-loss/target hit-rate, calibrated win probability or profit guarantee. Research combinations do not change live model weights.</p>
   <a href="/">RETURN TO NIFTY DASHBOARD</a></main></html>`;
 }
 function connectRequiredPage(){
