@@ -131,3 +131,47 @@ test("blind holdout only scores exact same-session 15-minute outcomes",()=>{
     assert.ok(report.model.accuracy95CI.lowerPct<=report.model.accuracy95CI.upperPct);
   }
 });
+
+
+test("NIFTY barrier evaluation distinguishes target-first, stop-first, ambiguous and no-hit", () => {
+  const start = Date.parse("2026-12-07T04:00:00Z") / 1000;
+  const make = (offset, high, low) => ({ t: start + offset * 300, o: 100, h: high, l: low, c: 100, v: 100 });
+  const targetFirst = evaluateNiftyBarrier({
+    rows: [make(0, 101, 99), make(1, 110, 90), make(2, 131, 100), make(3, 110, 100)],
+    startIndex: 0, direction: 1, horizonBars: 3
+  });
+  assert.equal(targetFirst.outcome, "TARGET_FIRST");
+  const stopFirst = evaluateNiftyBarrier({
+    rows: [make(0, 101, 99), make(1, 110, 84), make(2, 131, 100), make(3, 110, 100)],
+    startIndex: 0, direction: 1, horizonBars: 3
+  });
+  assert.equal(stopFirst.outcome, "STOP_FIRST");
+  const ambiguous = evaluateNiftyBarrier({
+    rows: [make(0, 101, 99), make(1, 131, 84), make(2, 110, 100), make(3, 110, 100)],
+    startIndex: 0, direction: 1, horizonBars: 3
+  });
+  assert.equal(ambiguous.outcome, "AMBIGUOUS");
+  const noHit = evaluateNiftyBarrier({
+    rows: [make(0, 101, 99), make(1, 110, 90), make(2, 112, 91), make(3, 109, 92)],
+    startIndex: 0, direction: 1, horizonBars: 3
+  });
+  assert.equal(noHit.outcome, "NO_HIT");
+  const bearishTarget = evaluateNiftyBarrier({
+    rows: [make(0, 101, 99), make(1, 110, 90), make(2, 70, 100), make(3, 90, 100)],
+    startIndex: 0, direction: -1, horizonBars: 3
+  });
+  assert.equal(bearishTarget.outcome, "TARGET_FIRST");
+});
+
+test("blind holdout includes separate barrier metrics and logistic research baseline", () => {
+  const report = backtestNiftyDirection({ niftyCandles: candles(1600, 1) });
+  for (const timeframe of ["15M", "30M"]) {
+    const result = report.horizonAnalysis[timeframe];
+    assert.equal(result.barrierAnalysis.targetPoints, 30);
+    assert.equal(result.barrierAnalysis.stopPoints, 15);
+    assert.ok(result.barrierAnalysis.signals.model);
+    assert.ok(result.logisticRegression);
+    assert.ok(result.logisticRegression.probabilityCalibration);
+    assert.ok(result.logisticRegression.barrier);
+  }
+});
