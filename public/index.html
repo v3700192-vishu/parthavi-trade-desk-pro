@@ -42,6 +42,7 @@ body{padding:0!important;color:#fff8f4!important;background:radial-gradient(2px 
 .actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin:22px 0 3px}.connect-link{display:inline-flex;align-items:center;justify-content:center;border:1px solid #e7bd20;border-radius:11px;padding:13px 19px;font-weight:950;font-size:10px;letter-spacing:.08em;background:linear-gradient(135deg,#fff09a,#edbd13);color:#1b1000;text-decoration:none;box-shadow:0 4px 16px rgba(255,194,0,.16);min-height:42px}.connect-link:active{transform:translateY(1px);filter:brightness(.96)}button{border:1px solid #e7bd20;border-radius:11px;padding:13px 19px;font-weight:950;font-size:10px;letter-spacing:.08em;background:linear-gradient(135deg,#fff09a,#edbd13);color:#1b1000;cursor:pointer;box-shadow:0 4px 16px rgba(255,194,0,.16)}button.secondary{background:linear-gradient(145deg,#35101a,#1a080e);color:#fff0a1;border:1px solid rgba(255,213,46,.36);box-shadow:none}
 .grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:22px}.frame{min-width:0;background:linear-gradient(150deg,#2b0e17,#16070c);border:1px solid rgba(255,213,46,.2);border-radius:13px;padding:15px 8px;text-align:center}.frame small{color:#cdbbc2;font-size:9px;letter-spacing:.13em;font-weight:900}.frame b{display:block;font-size:clamp(14px,2.5vw,19px);margin-top:8px;color:#fff0a1;overflow-wrap:anywhere}
 .meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:13px}.meta div{min-width:0;background:rgba(8,2,5,.34);border:1px solid rgba(255,213,46,.12);border-radius:12px;padding:13px;font-size:9px;color:#cdbbc2;font-weight:850;letter-spacing:.08em}.meta strong{display:block;color:#ffdf54;font-size:clamp(14px,2.4vw,19px);margin-top:7px;overflow-wrap:anywhere;letter-spacing:0}
+.meta-time{display:block;color:#c6aeb7;font-size:8px;line-height:1.4;margin-top:5px;letter-spacing:0;font-weight:650}
 .note{color:#c0adb4;font-size:9px;line-height:1.7;text-align:center;margin:15px auto 0;max-width:760px}
 @media(max-width:600px){.topbar{min-height:74px;padding:7px 10px;gap:7px}.brand{gap:8px}.brand img{width:50px;height:50px;flex-basis:50px;border-radius:10px}.brandname{font-size:clamp(12px,3.7vw,16px);letter-spacing:0}.brandtitle{font-size:9px;letter-spacing:.13em;margin-top:3px}.brandtag{font-size:5px;letter-spacing:.08em;margin-top:3px}.statuspill{font-size:6px;padding:6px 7px;gap:5px}.statusdot{width:6px;height:6px}.wrap{width:min(100% - 20px,980px);padding:17px 0 30px}.pagehead{display:block}.pagehead .tag{display:inline-flex;margin-top:10px}.card{padding:18px 12px;border-radius:15px}.label{font-size:8px}.reason{font-size:11px;min-height:30px}.status{font-size:8px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:17px}.frame{padding:12px 7px}.meta{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.meta div{padding:10px;font-size:8px}.actions{gap:8px;margin-top:17px}button,.connect-link{padding:12px 14px;font-size:9px}.lastclosed{font-size:9px;padding:8px}}
 @media(max-width:365px){.brand img{width:44px;height:44px;flex-basis:44px}.brandname{font-size:11px}.brandtitle{font-size:8px}.brandtag{font-size:4px}.statuspill{font-size:0;width:22px;height:22px;padding:0;justify-content:center}.statuspill .statusdot{width:8px;height:8px}}
@@ -312,9 +313,9 @@ AAZlTIhgAA==
 <div class="frame"><small>1 HOUR</small><b id="f60">—</b></div>
 </div>
 <div class="meta">
-<div>NIFTY PRICE<strong id="price">—</strong></div>
-<div>BANK NIFTY<strong id="bank">—</strong></div>
-<div>INDIA VIX<strong id="vix">—</strong></div>
+<div><span id="priceLabel">NIFTY LAST CLOSE</span><strong id="price">—</strong><small id="priceTime" class="meta-time">Waiting for last valid candle</small></div>
+<div><span id="bankLabel">BANK NIFTY LAST QUOTE</span><strong id="bank">—</strong><small id="bankTime" class="meta-time">Waiting for quote</small></div>
+<div><span id="vixLabel">INDIA VIX LAST QUOTE</span><strong id="vix">—</strong><small id="vixTime" class="meta-time">Waiting for quote</small></div>
 </div>
 </section>
 <p class="note">Direction-only research tool. Live direction requires a fresh exchange quote. When the quote is stale or the market is closed, the dashboard can show the last completed candle separately. No order placement or guaranteed accuracy.</p>
@@ -323,14 +324,37 @@ AAZlTIhgAA==
 const $=id=>document.getElementById(id);
 const labels={1:"BULLISH",-1:"BEARISH",0:"MIXED"};
 function frameLabel(x){if(!x)return "—";return x.score>0.15?"BULLISH":x.score< -0.15?"BEARISH":"MIXED";}
+function formatTime(value){
+ if(!value)return "Time unavailable";
+ const d=new Date(value);
+ return Number.isNaN(d.getTime())?"Time unavailable":d.toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
+}
 function render(data){
  const p=data.prediction;const d=p.direction||"MIXED";
+ const live=!!(p.quoteFresh&&data.market?.sessionLikely);
  $("direction").textContent=d;$("direction").className="direction "+(d==="BULLISH"?"bull":d==="BEARISH"?"bear":"mix");
  $("reason").textContent=p.note||"";
- $("status").textContent=p.status==="VERIFIED_FYERS_DATA"?"LIVE DATA VERIFIED · "+p.candles5m+" COMPLETED 5M CANDLES":p.status==="LAST_CLOSED_DATA"?"LAST CLOSED · "+(p.lastClosedAt?new Date(p.lastClosedAt).toLocaleString():"time unavailable")+" · LIVE QUOTE STALE":"DATA WAIT";
+ $("status").textContent=live
+   ?"LIVE DATA VERIFIED · "+p.candles5m+" COMPLETED 5M CANDLES"
+   :data.market?.sessionLikely===false
+     ?"MARKET CLOSED · SHOWING LAST COMPLETED SESSION"
+     :"LAST CLOSED DATA · LIVE QUOTE STALE";
+ $("status").className="status";
  $("f5").textContent=frameLabel(p.frames["5M"]);$("f15").textContent=frameLabel(p.frames["15M"]);$("f30").textContent=frameLabel(p.frames["30M"]);$("f60").textContent=frameLabel(p.frames["1H"]);
- $("price").textContent=(p.quoteFresh?data.data.niftyQuote?.price:p.lastClosedPrice)??data.data.niftyQuote?.price??"—";$("bank").textContent=data.data.bankQuote?.price??"—";$("vix").textContent=data.data.vix?.value??"—";
- const lastLine=$("lastClosedLine");if(!p.quoteFresh&&p.lastClosedAt){lastLine.textContent="LAST CLOSED · "+new Date(p.lastClosedAt).toLocaleString()+" · NIFTY "+Number(p.lastClosedPrice).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});lastLine.classList.add("show");}else{lastLine.textContent="";lastLine.classList.remove("show");}
+ $("priceLabel").textContent=live?"NIFTY LIVE PRICE":"NIFTY LAST CLOSE";
+ $("price").textContent=(live?data.data.niftyQuote?.price:p.lastClosedPrice)??data.data.niftyQuote?.price??"—";
+ $("priceTime").textContent=live?"Quote: "+formatTime(data.data.niftyQuote?.timestamp):"Candle close: "+formatTime(p.lastClosedAt);
+ $("bankLabel").textContent="BANK NIFTY LAST AVAILABLE";
+ $("bank").textContent=data.data.bankQuote?.price??"—";
+ $("bankTime").textContent="Quote: "+formatTime(data.data.bankQuote?.timestamp);
+ $("vixLabel").textContent="INDIA VIX LAST AVAILABLE";
+ $("vix").textContent=data.data.vix?.value??"—";
+ $("vixTime").textContent="Quote: "+formatTime(data.data.vix?.timestamp);
+ const lastLine=$("lastClosedLine");
+ if(!live&&p.lastClosedAt){
+   lastLine.textContent="LAST VALID NIFTY CANDLE · "+formatTime(p.lastClosedAt)+" · CLOSE "+Number(p.lastClosedPrice).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
+   lastLine.classList.add("show");
+ }else{lastLine.textContent="";lastLine.classList.remove("show");}
  $("connectionText").textContent="FYERS CONNECTED";$("connection").dataset.state="connected";
 }
 async function refresh(){
