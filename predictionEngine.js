@@ -137,31 +137,39 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
   };
   const quoteTime=Number(niftyQuote?.tt||niftyQuote?.timestamp||0);
   const quoteAgeSec=quoteTime?Math.max(0,nowSeconds-quoteTime):null;
-  const enough=Object.values(frames).every(Boolean) && n5.length>=240;
-  const quoteFresh=quoteAgeSec!==null && quoteAgeSec>=0 && quoteAgeSec<=90;
+  const enough=Object.values(frames).every(Boolean)&&n5.length>=240;
+  const quoteFresh=quoteAgeSec!==null&&quoteAgeSec>=0&&quoteAgeSec<=90;
   const bankTime=Number(bankQuote?.tt||bankQuote?.timestamp||0);
-  const bankFresh=bankTime>0 && bankTime<=nowSeconds+5 && nowSeconds-bankTime<=90;
-  const vix=Number(vixQuote?.lp);
-  const vixChp=Number(vixQuote?.chp);
+  const bankFresh=bankTime>0&&bankTime<=nowSeconds+5&&nowSeconds-bankTime<=90;
+  const vix=Number(vixQuote?.lp),vixChp=Number(vixQuote?.chp);
+  const weights={"5M":0.15,"15M":0.25,"30M":0.35,"1H":0.25};
+  let score=0,legacyScore=0,direction="MIXED",legacyDirection="MIXED",status="WAIT_DATA";
   const reasons=[];
-  let direction="MIXED", score=0, status="WAIT_DATA";
   if(enough){
-    const weights={"5M":0.15,"15M":0.25,"30M":0.35,"1H":0.25};
-    score=Object.entries(weights).reduce((s,[k,w])=>s+frames[k].score*w,0);
-    const s15=sign(frames["15M"].score), s30=sign(frames["30M"].score), s5=sign(frames["5M"].score), s60=sign(frames["1H"].score);
-    const higherAligned=s15!==0&&s15===s30;
-    const entryAligned=s5===0||s5===s30;
-    const hourlyConflict=s60!==0&&s60!==s30;
+    score=Object.entries(weights).reduce((sum,[k,w])=>sum+frames[k].score*w,0);
+    legacyScore=Object.entries(weights).reduce((sum,[k,w])=>sum+frames[k].legacyScore*w,0);
     const highVol=(Number.isFinite(vix)&&vix>=25)||(Number.isFinite(vixChp)&&vixChp>=10);
-    if(!higherAligned)reasons.push("15M_AND_30M_NOT_ALIGNED");
-    if(!entryAligned)reasons.push("5M_ENTRY_CONFLICTS_WITH_MAIN_BIAS");
-    if(hourlyConflict)reasons.push("1H_BIAS_CONFLICTS");
+    const decide=key=>{
+      const s15=sign(frames["15M"][key]),s30=sign(frames["30M"][key]),s5=sign(frames["5M"][key]),s60=sign(frames["1H"][key]);
+      const higherAligned=s15!==0&&s15===s30;
+      const entryAligned=s5===0||s5===s30;
+      const hourlyConflict=s60!==0&&s60!==s30;
+      if(higherAligned&&entryAligned&&!highVol&&!hourlyConflict&&
+        Object.entries(weights).reduce((sum,[k,w])=>sum+frames[k][key]*w,0)>=0.55)return "BULLISH";
+      if(higherAligned&&entryAligned&&!highVol&&!hourlyConflict&&
+        Object.entries(weights).reduce((sum,[k,w])=>sum+frames[k][key]*w,0)<=-0.55)return "BEARISH";
+      return "MIXED";
+    };
+    direction=decide("score");
+    legacyDirection=decide("legacyScore");
+    const s15=sign(frames["15M"].score),s30=sign(frames["30M"].score),s5=sign(frames["5M"].score),s60=sign(frames["1H"].score);
+    if(!(s15!==0&&s15===s30))reasons.push("15M_AND_30M_NOT_ALIGNED");
+    if(!(s5===0||s5===s30))reasons.push("5M_ENTRY_CONFLICTS_WITH_MAIN_BIAS");
+    if(s60!==0&&s60!==s30)reasons.push("1H_BIAS_CONFLICTS");
     if(highVol)reasons.push("HIGH_VOLATILITY_FILTER");
-    if(higherAligned&&entryAligned&&!highVol&&!hourlyConflict&&score>=0.55)direction="BULLISH";
-    else if(higherAligned&&entryAligned&&!highVol&&!hourlyConflict&&score<=-0.55)direction="BEARISH";
     status=quoteFresh?"VERIFIED_FYERS_DATA":"LAST_CLOSED_DATA";
     if(!quoteFresh)reasons.push("NIFTY_QUOTE_MISSING_OR_STALE","USING_LAST_COMPLETED_CANDLES");
-  } else {
+  }else{
     if(!enough)reasons.push("INSUFFICIENT_COMPLETED_CANDLES");
     if(!quoteFresh)reasons.push("NIFTY_QUOTE_MISSING_OR_STALE");
   }
@@ -171,12 +179,12 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
     if(b15)bankRelative=Number((b15.rocPct-frames["15M"].rocPct).toFixed(4));
   }
   return {
-    symbol:"NIFTY",direction,status,score:Number(score.toFixed(3)),
+    symbol:"NIFTY",direction,legacyDirection,status,score:Number(score.toFixed(3)),legacyScore:Number(legacyScore.toFixed(3)),
     checkedAt:new Date(now).toISOString(),quoteAgeSec:quoteAgeSec===null?null:Number(quoteAgeSec.toFixed(1)),
     lastClosedAt:n5.length?new Date((n5.at(-1).t+FIVE_MIN)*1000).toISOString():null,
-    lastClosedPrice:n5.length?n5.at(-1).c:null,quoteFresh,
-    candles5m:n5.length,frames,bankRelativeStrength15mPct:bankRelative,
-    indiaVix:Number.isFinite(vix)?vix:null,reasons,
+    lastClosedPrice:n5.length?n5.at(-1).c:null,quoteFresh,candles5m:n5.length,frames,
+    indicators:frames["5M"]?.indicators||[],indicatorCount:frames["5M"]?.indicatorCount||0,
+    bankRelativeStrength15mPct:bankRelative,indiaVix:Number.isFinite(vix)?vix:null,reasons,
     note:direction==="MIXED"?"Timeframes or data are not sufficiently aligned.":"Directional bias only; not an order or guaranteed outcome."
   };
 }
@@ -199,8 +207,8 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
   if(rows.length<320)return {status:"INSUFFICIENT_HISTORY",sourceBars:rows.length,holdoutWindows:0};
   const holdoutStart=Math.floor(rows.length*0.7);
   const bankRows=normalizeCandles(bankCandles,Infinity);
-  let signals=0,hits=0,baselineSignals=0,baselineHits=0,eligible=0,skippedNonContiguous=0;
-  let bullishSignals=0,bullishHits=0,bearishSignals=0,bearishHits=0;
+  let signals=0,hits=0,legacySignals=0,legacyHits=0,baselineSignals=0,baselineHits=0,eligible=0,skippedNonContiguous=0;
+  let bullishSignals=0,bullishHits=0,bearishSignals=0,bearishHits=0,legacyBullSignals=0,legacyBullHits=0,legacyBearSignals=0,legacyBearHits=0;
   let actualUp=0,actualDown=0;
   const holdoutDays=new Set();
   for(let i=Math.max(700,holdoutStart);i<rows.length-3;i+=3){
@@ -229,6 +237,13 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
       if(predicted>0){bullishSignals++;if(predicted===actual)bullishHits++;}
       else{bearishSignals++;if(predicted===actual)bearishHits++;}
     }
+    const legacyPredicted=p.legacyDirection==="BULLISH"?1:p.legacyDirection==="BEARISH"?-1:0;
+    if(legacyPredicted){
+      legacySignals++;
+      if(legacyPredicted===actual)legacyHits++;
+      if(legacyPredicted>0){legacyBullSignals++;if(legacyPredicted===actual)legacyBullHits++;}
+      else{legacyBearSignals++;if(legacyPredicted===actual)legacyBearHits++;}
+    }
     // Simple momentum benchmark: prior 15-minute close-to-close direction.
     const prior=rows[i-3];
     if(prior && current.t-prior.t===15*60 && istDate(prior.t)===istDate(current.t)){
@@ -237,6 +252,7 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
     }
   }
   const accuracyPct=signals?Number((hits/signals*100).toFixed(1)):null;
+  const legacyAccuracyPct=legacySignals?Number((legacyHits/legacySignals*100).toFixed(1)):null;
   const baselineAccuracyPct=baselineSignals?Number((baselineHits/baselineSignals*100).toFixed(1)):null;
   return {
     status:"BLIND_HOLDOUT_COMPLETE",
@@ -269,6 +285,18 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
       signals:baselineSignals,coveragePct:eligible?Number((baselineSignals/eligible*100).toFixed(1)):0,
       hits:baselineHits,misses:baselineSignals-baselineHits,accuracyPct:baselineAccuracyPct,
       accuracy95CI:wilsonInterval(baselineHits,baselineSignals)
+    },
+    legacyModel:{
+      signals:legacySignals,coveragePct:eligible?Number((legacySignals/eligible*100).toFixed(1)):0,
+      hits:legacyHits,misses:legacySignals-legacyHits,accuracyPct:legacyAccuracyPct,
+      accuracy95CI:wilsonInterval(legacyHits,legacySignals),
+      bullish:{signals:legacyBullSignals,hits:legacyBullHits,accuracyPct:legacyBullSignals?Number((legacyBullHits/legacyBullSignals*100).toFixed(1)):null},
+      bearish:{signals:legacyBearSignals,hits:legacyBearHits,accuracyPct:legacyBearSignals?Number((legacyBearHits/legacyBearSignals*100).toFixed(1)):null}
+    },
+    indicatorSet:{
+      count:30,
+      names:["SMA 20","SMA 50","EMA 9","EMA 21","EMA 50","EMA 100","MACD","RSI 14","Stochastic 14","Stoch RSI","CCI 20","Williams %R","ROC 12","Momentum 10","ADX / DI 14","Aroon 25","Ichimoku Cloud","Supertrend 10,3","Parabolic SAR","Bollinger %B 20,2","BB Squeeze Breakout","Keltner Channel","Donchian 20","ATR 14 Regime","Classic Pivot","Session VWAP","OBV Slope","MFI 14","Chaikin Money Flow 20","Chaikin ADL Oscillator"],
+      weighting:"Trend 35%, Momentum 30%, Breakout 20%, Volume/Flow 15%; ATR is diagnostic-only"
     },
     outcomeDistribution:{upWindows:actualUp,downWindows:actualDown},
     caveat:"Historical holdout is exploratory. Accuracy is measured on 15-minute close direction and does not establish future profitability or SL/target performance."
