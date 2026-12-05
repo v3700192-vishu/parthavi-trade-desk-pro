@@ -51,6 +51,10 @@ test("requires completed multi-timeframe history and fresh quote",()=>{
   assert.equal(result.indicators.length,30);
   assert.ok(result.indicatorCount===result.frames["5M"].indicatorCount);
   assert.ok(result.frames["15M"].indicatorGroups.trend>=-1&&result.frames["15M"].indicatorGroups.trend<=1);
+  assert.equal(result.advancedIndicatorCount,9);
+  assert.equal(result.advancedIndicators.length,9);
+  assert.ok(result.advancedIndicators.every(x=>x.name.startsWith("TV · ")));
+  assert.ok(result.frames["30M"].advancedIndicators.length===9);
   assert.ok(["BULLISH","BEARISH","MIXED"].includes(result.legacyDirection));
 });
 
@@ -83,9 +87,11 @@ test("blind holdout only scores exact same-session 15-minute outcomes",()=>{
   assert.ok(report.sample.eligibleWindows>0);
   assert.equal(report.sample.skippedNonContiguousWindows>=0,true);
   assert.ok(report.model.coveragePct>=0&&report.model.coveragePct<=100);
-  assert.equal(report.indicatorSet.count,30);
-  assert.equal(report.indicatorDiagnostics.calibration.byTimeframe["15M"].length,30);
-  assert.equal(report.indicatorDiagnostics.blindHoldout.byTimeframe["15M"].length,30);
+  assert.equal(report.indicatorSet.count,39);
+  assert.equal(report.indicatorSet.coreCount,30);
+  assert.equal(report.indicatorSet.advancedCount,9);
+  assert.equal(report.indicatorDiagnostics.calibration.byTimeframe["15M"].length,39);
+  assert.equal(report.indicatorDiagnostics.blindHoldout.byTimeframe["15M"].length,39);
   assert.ok(report.indicatorDiagnostics.calibration.windows>0);
   assert.equal(
     report.indicatorDiagnostics.selectedEnsemble.selectedCount,
