@@ -552,7 +552,7 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
     indicatorDiagnostics:{
       target:"Next 15-minute close-to-close move. Every indicator is evaluated independently by its own timeframe.",
       calibration:{windows:calibrationWindows,byTimeframe:calibrationIndicators},
-      selected15mIndicators,
+      selected15mIndicators:selectedIndicators,
       blindHoldout:{windows:eligible,byTimeframe:holdoutIndicators},
       selectedEnsemble:{
         selectedCount:selectedIndicators.length,
