@@ -54,6 +54,16 @@ body{padding:0!important;color:#fff8f4!important;background:radial-gradient(2px 
 .connect-link:active{transform:translateY(1px);filter:brightness(.96)}
 @media(max-width:600px){.connect-link{padding:12px 14px;font-size:9px}}
 
+
+/* Live IST clock, prediction refresh stamp, and touch feedback */
+.header-tools{display:flex;flex-direction:column;align-items:flex-end;justify-content:center;gap:7px;flex:0 0 auto}
+.live-watch{display:flex;align-items:center;justify-content:flex-end;gap:6px;color:#ffe98b;font-size:8px;font-weight:950;letter-spacing:.12em;white-space:nowrap}
+.live-watch strong{font-size:11px;color:#fff;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.live-dot{width:7px;height:7px;border-radius:50%;background:#55d6a0;box-shadow:0 0 9px rgba(85,214,160,.75);animation:watchPulse 1.6s ease-in-out infinite}
+@keyframes watchPulse{50%{opacity:.45;box-shadow:0 0 2px rgba(85,214,160,.35)}}
+.last-updated{margin:9px auto 0;color:#ffe98b;font-size:9px;font-weight:850;letter-spacing:.06em;text-align:center}
+@media(max-width:600px){.header-tools{gap:5px}.live-watch{font-size:7px;gap:4px;letter-spacing:.08em}.live-watch strong{font-size:9px}.live-dot{width:6px;height:6px}.last-updated{font-size:8px}}
+
 </style>
 </head>
 <body>
@@ -298,13 +308,16 @@ AAZlTIhgAA==
    <div class="brandtag">INDEPENDENT · FYERS DATA · READ ONLY</div>
   </div>
  </div>
- <div class="statuspill" id="connection" data-state="disconnected"><i class="statusdot"></i><span id="connectionText">NOT CONNECTED</span></div>
+ <div class="header-tools">
+  <div class="live-watch"><span class="live-dot"></span><span class="watch-label">LIVE WATCH</span><strong id="liveClock">--:--:-- IST</strong></div>
+  <div class="statuspill" id="connection" data-state="disconnected"><i class="statusdot"></i><span id="connectionText">NOT CONNECTED</span></div>
+ </div>
 </header>
 <main class="wrap">
 <div class="pagehead"><div><div class="eyebrow">PARTHAVI MARKET INTELLIGENCE</div><h1>NIFTY Direction Monitor</h1><p>Multi-timeframe bias with verified FYERS data and last-closed candle view</p></div><div class="tag">NO ORDER EXECUTION</div></div>
 
 <section class="card">
-<div class="center"><div class="label">NIFTY 50 · MARKET DIRECTION</div><div id="direction" class="direction mix">MIXED</div><div id="reason" class="reason">Connect FYERS to calculate the current NIFTY direction.</div><div id="status" class="status">Waiting for verified market data</div><div id="lastClosedLine" class="lastclosed"></div></div>
+<div class="center"><div class="label">NIFTY 50 · MARKET DIRECTION</div><div id="direction" class="direction mix">MIXED</div><div id="reason" class="reason">Connect FYERS to calculate the current NIFTY direction.</div><div id="status" class="status">Waiting for verified market data</div><div id="lastUpdated" class="last-updated">LAST PREDICTION REFRESH · WAITING</div><div id="lastClosedLine" class="lastclosed"></div></div>
 <div class="actions"><a class="connect-link" id="connect" href="https://parthavi-nifty-direction-ai.onrender.com/api/fyers/connect" target="_self">CONNECT FYERS</a><button class="secondary" id="refresh" type="button">REFRESH</button></div>
 <div class="grid">
 <div class="frame"><small>5 MIN</small><b id="f5">—</b></div>
@@ -322,12 +335,20 @@ AAZlTIhgAA==
 </main>
 <script>
 const $=id=>document.getElementById(id);
-const labels={1:"BULLISH",-1:"BEARISH",0:"MIXED"};
 function frameLabel(x){if(!x)return "—";return x.score>0.15?"BULLISH":x.score< -0.15?"BEARISH":"MIXED";}
 function formatTime(value){
  if(!value)return "Time unavailable";
  const d=new Date(value);
  return Number.isNaN(d.getTime())?"Time unavailable":d.toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
+}
+function formatRefreshTime(value){
+ return new Date(value).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:true})+" IST";
+}
+function updateLiveClock(){
+ $("liveClock").textContent=new Date().toLocaleTimeString("en-IN",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:true})+" IST";
+}
+function showLastRefresh(){
+ $("lastUpdated").textContent="LAST PREDICTION REFRESH · "+formatRefreshTime(Date.now());
 }
 function render(data){
  const p=data.prediction;const d=p.direction||"MIXED";
@@ -357,24 +378,54 @@ function render(data){
  }else{lastLine.textContent="";lastLine.classList.remove("show");}
  $("connectionText").textContent="FYERS CONNECTED";$("connection").dataset.state="connected";
 }
+let refreshInFlight=false;
 async function refresh(){
+ if(refreshInFlight)return;
+ refreshInFlight=true;
  $("status").textContent="Checking FYERS market data…";
  try{
-  const r=await fetch("/api/prediction",{cache:"no-store"});const data=await r.json();
+  const r=await fetch("/api/prediction",{cache:"no-store"});
+  const data=await r.json();
   if(!r.ok)throw new Error(data.message||data.error||"Prediction unavailable");
   render(data);
+  showLastRefresh();
  }catch(e){
   $("direction").textContent="MIXED";$("direction").className="direction mix";
   $("reason").textContent="Live prediction unavailable until verified FYERS data is ready.";
   $("status").textContent=e.message;$("status").className="status error";
-  const s=await fetch("/api/status").then(x=>x.json()).catch(()=>({}));
-  $("connectionText").textContent=s.fyersConnected?"FYERS CONNECTED":"NOT CONNECTED";$("connection").dataset.state=s.fyersConnected?"connected":"disconnected";
+  const s=await fetch("/api/status",{cache:"no-store"}).then(x=>x.json()).catch(()=>({}));
+  $("connectionText").textContent=s.fyersConnected?"FYERS CONNECTED":s.fyersConfigured?"READY TO CONNECT":"NOT CONNECTED";
+  $("connection").dataset.state=s.fyersConnected?"connected":"disconnected";
+  showLastRefresh();
+ }finally{
+  refreshInFlight=false;
  }
 }
-$("refresh").onclick=refresh;
-async function syncConnection(){try{const s=await fetch("/api/status",{cache:"no-store"}).then(r=>r.json());$("connectionText").textContent=s.fyersConnected?"FYERS CONNECTED":s.fyersConfigured?"READY TO CONNECT":"FYERS SETUP REQUIRED";$("connection").dataset.state=s.fyersConnected?"connected":"disconnected";if(s.fyersConnected)await refresh();}catch(e){$("connectionText").textContent="STATUS UNAVAILABLE";$("connection").dataset.state="disconnected";}}
-syncConnection();
-setInterval(()=>{if(!document.hidden)syncConnection();},15000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh();});
-if(new URLSearchParams(location.search).get("connected")==="1"){history.replaceState({}, "", "/");refresh();}
+$("refresh").addEventListener("click",()=>refresh());
+async function syncConnection(){
+ try{
+  const s=await fetch("/api/status",{cache:"no-store"}).then(r=>r.json());
+  $("connectionText").textContent=s.fyersConnected?"FYERS CONNECTED":s.fyersConfigured?"READY TO CONNECT":"FYERS SETUP REQUIRED";
+  $("connection").dataset.state=s.fyersConnected?"connected":"disconnected";
+  if(s.fyersConnected)await refresh();
+ }catch(e){
+  $("connectionText").textContent="STATUS UNAVAILABLE";
+  $("connection").dataset.state="disconnected";
+ }
+}
+async function autoRefreshLoop(){
+ if(!document.hidden)await syncConnection();
+ window.setTimeout(autoRefreshLoop,5000);
+}
+function tapVibration(event){
+ const control=event.target?.closest?.('button,a,[role="button"],[role="switch"],input,select,summary,label');
+ if(!control||control.disabled||control.getAttribute("aria-disabled")==="true")return;
+ try{if(typeof navigator!=="undefined"&&typeof navigator.vibrate==="function")navigator.vibrate(18);}catch(_){}
+}
+document.addEventListener("click",tapVibration,true);
+updateLiveClock();
+window.setInterval(updateLiveClock,1000);
+autoRefreshLoop();
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)syncConnection();});
+if(new URLSearchParams(location.search).get("connected")==="1"){history.replaceState({}, "", "/");syncConnection();}
 </script></body></html>
