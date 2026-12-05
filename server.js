@@ -220,7 +220,7 @@ function reportPage(report){
   a{display:block;text-decoration:none;text-align:center;border-radius:12px;padding:14px;margin-top:18px;background:#f2d04a;color:#210d10;font-weight:bold}
   @media(max-width:420px){main{padding:16px}.grid{gap:7px}.hero b{font-size:38px}table{font-size:10px}td,th{padding:6px 2px}}
   </style><main><div class="sub">PARTHAVI MARKET INTELLIGENCE · HISTORICAL VALIDATION</div>
-  <h1>NIFTY Blind Test Report</h1><div class="sub">Chronological 70/30 calibration and untouched holdout · 15M / 30M close direction · ${esc(report.dataSource||"historical 5-minute candles")}</div>
+  <h1>NIFTY Blind Test Report</h1><div class="sub">Chronological 70/30 calibration and untouched holdout · 15M / 30M close direction · ${esc(report.dataSource||"historical 5-minute candles")} · ${esc(report.sourceWindowDays??report.sourceWindow??"—")} day history</div>
   <div class="hero"><span>15M MODEL BLIND ACCURACY</span><b>${esc(pct(report.model?.accuracyPct))}</b><div class="sub">${esc(report.model?.signals??0)} scored signals · ${esc(report.sample?.eligibleWindows??0)} eligible windows · ${esc(report.sample?.holdoutTradingDays??0)} holdout sessions</div></div>
   <div class="grid">
    <div class="cell"><small>Correct signals</small><strong>${esc(report.model?.hits??0)}</strong></div>
