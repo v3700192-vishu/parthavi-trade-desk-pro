@@ -1,5 +1,11 @@
 const IST = "Asia/Kolkata";
 const FIVE_MIN = 300;
+const BACKTEST_LOOKBACK_BARS = 3200;
+
+function historicalPredictionWindow(rows, index) {
+  return rows.slice(Math.max(0, index - BACKTEST_LOOKBACK_BARS + 1), index + 1);
+}
+
 
 const IST_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
   timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit"
@@ -743,7 +749,7 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
     // Historical backtest is NIFTY-only. Bank NIFTY live quote freshness is not
     // available for old bars, so no synthetic relative-strength input is injected.
     return buildNiftyDirection({
-      niftyCandles: rows.slice(0, index + 1),
+      niftyCandles: historicalPredictionWindow(rows, index),
       bankCandles: [],
       niftyQuote: null,
       now: (current.t + FIVE_MIN) * 1000
@@ -824,7 +830,7 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
   const holdoutDays = new Set();
   const outcomes = { up: 0, down: 0, flat: 0 };
 
-  for (let i = Math.max(700, holdoutStart); i + horizonBars < rows.length; i += horizonBars) {
+  for (let i = Math.max(700, holdoutStart); i + horizonBars < Math.min(rows.length, holdoutEnd); i += horizonBars) {
     const current = rows[i], target = rows[i + horizonBars];
     if (target.t - current.t !== horizonMinutes * 60 || istDate(target.t) !== istDate(current.t)) {
       skippedNonContiguous++;
@@ -1031,7 +1037,7 @@ function summarizeTopDown(value) {
   };
 }
 
-function runTopDownAlignmentBacktest({ rows, holdoutStart, horizonBars, horizonMinutes }) {
+function runTopDownAlignmentBacktest({ rows, holdoutStart, holdoutEnd = rows.length, horizonBars, horizonMinutes }) {
   const results = {
     biasSetup: createTopDownResult(),
     biasSetupEntry: createTopDownResult()
@@ -1045,7 +1051,7 @@ function runTopDownAlignmentBacktest({ rows, holdoutStart, horizonBars, horizonM
     }
     for (const result of Object.values(results)) result.eligibleWindows++;
     const prediction = buildNiftyDirection({
-      niftyCandles: rows.slice(0, i + 1),
+      niftyCandles: historicalPredictionWindow(rows, i),
       bankCandles: [],
       niftyQuote: null,
       now: (current.t + FIVE_MIN) * 1000
@@ -1094,6 +1100,48 @@ function runTopDownAlignmentBacktest({ rows, holdoutStart, horizonBars, horizonM
   };
 }
 
+
+function firstRowAtOrAfterDate(rows, dateText) {
+  const boundary = Date.parse(`${dateText}T00:00:00Z`) / 1000;
+  let low = 0, high = rows.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (rows[middle].t < boundary) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function runAnnualTopDownForwardValidation(rows) {
+  if (rows.length < 1500) return { method: "Fixed ±0.15 score threshold; no tuning on annual holdout folds.", folds: [] };
+  const firstYear = Number(istDate(rows[0].t).slice(0, 4)) + 1;
+  const lastYear = Number(istDate(rows.at(-1).t).slice(0, 4));
+  const folds = [];
+  for (let year = firstYear; year <= lastYear; year++) {
+    const holdoutStart = firstRowAtOrAfterDate(rows, `${year}-01-01`);
+    const holdoutEnd = firstRowAtOrAfterDate(rows, `${year + 1}-01-01`);
+    if (holdoutStart < 700 || holdoutEnd - holdoutStart < 300) continue;
+    const fifteen = runTopDownAlignmentBacktest({
+      rows, holdoutStart, holdoutEnd, horizonBars: 3, horizonMinutes: 15
+    });
+    const thirty = runTopDownAlignmentBacktest({
+      rows, holdoutStart, holdoutEnd, horizonBars: 6, horizonMinutes: 30
+    });
+    folds.push({
+      year,
+      testStart: istDate(rows[holdoutStart].t),
+      testEnd: istDate(rows[Math.max(holdoutStart, holdoutEnd - 1)].t),
+      "15M": fifteen,
+      "30M": thirty
+    });
+  }
+  return {
+    method: "Annual chronological forward folds. Each year is scored only inside that year's unseen block; 30M bias / 15M setup / 5M entry rule and ±0.15 score threshold are frozen. No parameters are tuned on the annual test block.",
+    warmup: "The indicator engine uses only the latest 3,200 completed 5-minute candles at each historical decision point; no candle after the decision point is used.",
+    folds
+  };
+}
+
 export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
   const rows = normalizeCandles(niftyCandles, Infinity);
   if (rows.length < 700) return { status: "INSUFFICIENT_HISTORY", sourceBars: rows.length, holdoutWindows: 0 };
@@ -1102,6 +1150,7 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
   const thirty = runHorizonBacktest({ rows, holdoutStart, horizonBars: 6, horizonMinutes: 30 });
   const topDownFifteen = runTopDownAlignmentBacktest({ rows, holdoutStart, horizonBars: 3, horizonMinutes: 15 });
   const topDownThirty = runTopDownAlignmentBacktest({ rows, holdoutStart, horizonBars: 6, horizonMinutes: 30 });
+  const annualForwardValidation = runAnnualTopDownForwardValidation(rows);
   const bankRows = normalizeCandles(bankCandles, Infinity);
   return {
     status: "BLIND_HOLDOUT_COMPLETE",
@@ -1111,7 +1160,7 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
     method: {
       split: "Chronological first 70% calibration / final 30% blind holdout",
       horizons: [15, 30],
-      candlesUsed: "Only completed 5-minute candles available at each prediction point",
+      candlesUsed: "Only completed 5-minute candles available at each prediction point; historical indicators use a rolling 3,200-candle context window to keep the full multi-year test computationally bounded",
       sessionRule: "Each outcome must be exactly 3 or 6 five-minute bars later in the same NSE session",
       quoteHandling: "No synthetic live quote; historical candles only",
       marketRegime: "30M ADX: TRENDING >=25, RANGING <20, otherwise TRANSITION",
@@ -1148,6 +1197,7 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
       "15M": topDownFifteen,
       "30M": topDownThirty
     },
+    annualForwardValidation,
     marketRegimes: {
       "15M": fifteen.marketRegimes,
       "30M": thirty.marketRegimes
