@@ -5,9 +5,12 @@ on:
     branches: [nifty-direction-ai, nifty-direction-ai-research]
     paths:
       - "scripts/run-nifty-blind-backtest.js"
+      - "scripts/historical-data-loader.js"
       - ".github/workflows/nifty-blind-backtest.yml"
       - "predictionEngine.js"
+      - "package.json"
       - "tests/engine.test.js"
+      - "tests/historical-data-loader.test.js"
   workflow_dispatch:
 
 permissions:
