@@ -992,7 +992,8 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
 
 function createTopDownResult() {
   return {
-    windows: 0,
+    eligibleWindows: 0,
+    alignedSignals: 0,
     direction: createForecastCounter(),
     barrier: createBarrierCounter()
   };
@@ -1003,8 +1004,9 @@ function summarizeTopDown(value) {
   const conservativeGrossPoints = value.barrier.targetFirst * 30
     - (value.barrier.stopFirst + value.barrier.ambiguous) * 15;
   return {
-    windows: value.windows,
-    direction,
+    eligibleWindows: value.eligibleWindows,
+    alignedSignals: value.alignedSignals,
+    direction: summarizeForecast(value.direction, value.eligibleWindows),
     barrier,
     conservativeGrossPointEquivalent: conservativeGrossPoints,
     conservativeGrossPointsPerSignal: value.barrier.signals
@@ -1027,6 +1029,7 @@ function runTopDownAlignmentBacktest({ rows, holdoutStart, horizonBars, horizonM
       skippedNonContiguous++;
       continue;
     }
+    for (const result of Object.values(results)) result.eligibleWindows++;
     const actual = target.c > current.c ? 1 : target.c < current.c ? -1 : 0;
     if (!actual) continue;
     const prediction = buildNiftyDirection({
@@ -1041,12 +1044,12 @@ function runTopDownAlignmentBacktest({ rows, holdoutStart, horizonBars, horizonM
 
     if (bias && setup && bias === setup) {
       const result = results.biasSetup;
-      result.windows++;
+      result.alignedSignals++;
       recordForecast(result.direction, bias, actual);
       recordBarrier(result.barrier, rows, i, bias, horizonBars);
       if (entry && entry === bias) {
         const strict = results.biasSetupEntry;
-        strict.windows++;
+        strict.alignedSignals++;
         recordForecast(strict.direction, entry, actual);
         recordBarrier(strict.barrier, rows, i, entry, horizonBars);
       }
