@@ -79,6 +79,15 @@ test("blind holdout only scores exact same-session 15-minute outcomes",()=>{
   assert.equal(report.sample.skippedNonContiguousWindows>=0,true);
   assert.ok(report.model.coveragePct>=0&&report.model.coveragePct<=100);
   assert.equal(report.indicatorSet.count,30);
+  assert.equal(report.indicatorDiagnostics.calibration.byTimeframe["15M"].length,30);
+  assert.equal(report.indicatorDiagnostics.blindHoldout.byTimeframe["15M"].length,30);
+  assert.ok(report.indicatorDiagnostics.calibration.windows>0);
+  assert.equal(
+    report.indicatorDiagnostics.selectedEnsemble.selectedCount,
+    report.indicatorDiagnostics.selectedEnsemble.selectedNames.length
+  );
+  assert.ok(report.indicatorDiagnostics.selectedEnsemble.coveragePct>=0);
+
   assert.ok(report.legacyModel);
   assert.ok(report.legacyModel.coveragePct>=0&&report.legacyModel.coveragePct<=100);
   if(report.model.signals>0){
