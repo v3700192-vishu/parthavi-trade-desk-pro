@@ -64,6 +64,32 @@ body{padding:0!important;color:#fff8f4!important;background:radial-gradient(2px 
 .last-updated{margin:9px auto 0;color:#ffe98b;font-size:9px;font-weight:850;letter-spacing:.06em;text-align:center}
 @media(max-width:600px){.header-tools{gap:5px}.live-watch{font-size:7px;gap:4px;letter-spacing:.08em}.live-watch strong{font-size:9px}.live-dot{width:6px;height:6px}.last-updated{font-size:8px}}
 
+
+.backtest-panel{margin:18px 0 20px;padding:20px;border:1px solid rgba(255,214,78,.34);border-radius:22px;background:linear-gradient(135deg,rgba(54,15,25,.96),rgba(24,8,13,.97));box-shadow:0 12px 32px rgba(0,0,0,.22)}
+.backtest-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.backtest-kicker{font-size:9px;font-weight:950;letter-spacing:.18em;color:#ffe36b}
+.backtest-head h2{font-size:22px;line-height:1.15;margin:7px 0;color:#fff}
+.backtest-head p{font-size:11px;line-height:1.5;color:#c8b7bd;margin:0;max-width:340px}
+.test-tag{font-size:8px;font-weight:900;color:#f9df85;border:1px solid rgba(255,216,92,.35);border-radius:99px;padding:7px 9px;white-space:nowrap}
+.run-test-button{display:block;width:100%;margin:17px 0 10px;border:1px solid #ffe273;border-radius:14px;padding:15px 12px;background:linear-gradient(110deg,#fff08a,#e8b92f);color:#210d10;font-size:13px;font-weight:1000;letter-spacing:.06em;box-shadow:0 5px 18px rgba(255,210,64,.13)}
+.run-test-button:disabled{opacity:.62;filter:saturate(.65)}
+.backtest-status{color:#f5d98b;font-size:10px;font-weight:750;line-height:1.5;min-height:17px}
+.backtest-status.error{color:#ff9d9d}
+.backtest-results{margin-top:15px;padding:14px;border:1px solid rgba(255,222,119,.2);border-radius:16px;background:rgba(5,3,7,.32)}
+.bt-main{text-align:center;padding:8px 0 14px}
+.bt-main span,.bt-baseline span{display:block;color:#d5c1c8;font-size:9px;font-weight:900;letter-spacing:.12em}
+.bt-main strong{display:block;margin:5px 0;color:#ffe36b;font-size:36px;font-weight:1000;letter-spacing:-.04em}
+.bt-main small{display:block;color:#c8b7bd;font-size:9px}
+.bt-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+.bt-grid>div{border:1px solid rgba(255,218,100,.15);border-radius:11px;padding:10px;background:rgba(255,255,255,.025)}
+.bt-grid span{display:block;color:#bfaeb5;font-size:9px;line-height:1.4}
+.bt-grid b{display:block;color:#fff0b0;font-size:13px;margin-top:5px;overflow-wrap:anywhere}
+.bt-divider{height:1px;background:rgba(255,222,119,.16);margin:13px 0}
+.bt-baseline{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.bt-baseline strong{font-size:16px;color:#fff}
+.bt-foot{margin-top:10px;color:#bfaeb5;font-size:9px;line-height:1.55}
+@media(max-width:600px){.backtest-panel{padding:16px}.backtest-head h2{font-size:20px}.test-tag{font-size:7px;padding:6px 7px}}
+
 </style>
 </head>
 <body>
@@ -331,6 +357,28 @@ AAZlTIhgAA==
 <div><span id="vixLabel">INDIA VIX LAST QUOTE</span><strong id="vix">—</strong><small id="vixTime" class="meta-time">Waiting for quote</small></div>
 </div>
 </section>
+<section class="backtest-panel" aria-labelledby="backtestTitle">
+ <div class="backtest-head">
+  <div><div class="backtest-kicker">HISTORICAL VALIDATION</div><h2 id="backtestTitle">NIFTY Blind Test</h2><p>Chronological 70/30 holdout · 15-minute direction · completed 5-minute candles</p></div>
+  <span class="test-tag">NO LIVE ORDERS</span>
+ </div>
+ <button id="runBacktest" class="run-test-button" type="button">RUN HISTORICAL BLIND TEST</button>
+ <div id="backtestStatus" class="backtest-status" role="status">Ready · Connect FYERS, then run the test</div>
+ <div id="backtestResults" class="backtest-results" hidden>
+  <div class="bt-main"><span>MODEL BLIND ACCURACY</span><strong id="btAccuracy">—</strong><small id="btSamples">—</small></div>
+  <div class="bt-grid">
+   <div><span>Correct signals</span><b id="btHits">—</b></div>
+   <div><span>Wrong signals</span><b id="btMisses">—</b></div>
+   <div><span>Signal coverage</span><b id="btCoverage">—</b></div>
+   <div><span>95% confidence interval</span><b id="btCI">—</b></div>
+   <div><span>Bullish accuracy</span><b id="btBull">—</b></div>
+   <div><span>Bearish accuracy</span><b id="btBear">—</b></div>
+  </div>
+  <div class="bt-divider"></div>
+  <div class="bt-baseline"><span>15-MIN MOMENTUM BASELINE</span><strong id="btBaseline">—</strong></div>
+  <div class="bt-foot" id="btFoot"></div>
+ </div>
+</section>
 <p class="note">Direction-only research tool. Live direction requires a fresh exchange quote. When the quote is stale or the market is closed, the dashboard can show the last completed candle separately. No order placement or guaranteed accuracy.</p>
 </main>
 <script>
@@ -424,6 +472,49 @@ async function refresh(){
  }
 }
 $("refresh").addEventListener("click",()=>refresh());
+function pct(value){return value===null||value===undefined?"N/A":Number(value).toFixed(1)+"%";}
+async function runBacktest(){
+ const btn=$("runBacktest"),status=$("backtestStatus"),results=$("backtestResults");
+ if(btn.disabled)return;
+ btn.disabled=true;btn.textContent="RUNNING BLIND TEST…";
+ status.className="backtest-status";
+ status.textContent="Checking FYERS connection and downloading historical 5-minute candles…";
+ results.hidden=true;
+ try{
+  const r=await fetch("/api/backtest",{cache:"no-store",headers:{Accept:"application/json"}});
+  const data=await r.json().catch(()=>({}));
+  if(r.status===401||data.error==="FYERS_NOT_CONNECTED"){
+   status.className="backtest-status error";
+   status.textContent="FYERS is not connected after the latest server restart. Tap CONNECT FYERS above, finish login, then run this test again.";
+   return;
+  }
+  if(!r.ok||!data.ok)throw new Error(data.message||data.error||("Backtest failed ("+r.status+")"));
+  const x=data.report;
+  if(x.status==="INSUFFICIENT_HISTORY"){
+   status.className="backtest-status error";
+   status.textContent="Not enough valid historical candles. Received "+(x.sourceBars??0)+" valid 5-minute candles.";
+   return;
+  }
+  $("btAccuracy").textContent=pct(x.model?.accuracyPct);
+  $("btSamples").textContent=(x.model?.signals??0)+" scored signals · "+(x.sample?.eligibleWindows??0)+" eligible 15-minute windows · "+(x.sample?.holdoutTradingDays??0)+" holdout sessions";
+  $("btHits").textContent=x.model?.hits??"—";
+  $("btMisses").textContent=x.model?.misses??"—";
+  $("btCoverage").textContent=pct(x.model?.coveragePct);
+  $("btCI").textContent=x.model?.accuracy95CI?x.model.accuracy95CI.lowerPct+"% – "+x.model.accuracy95CI.upperPct+"%":"N/A";
+  $("btBull").textContent=pct(x.model?.bullish?.accuracyPct)+" ("+(x.model?.bullish?.signals??0)+" signals)";
+  $("btBear").textContent=pct(x.model?.bearish?.accuracyPct)+" ("+(x.model?.bearish?.signals??0)+" signals)";
+  $("btBaseline").textContent=pct(x.momentumBaseline?.accuracyPct)+" · "+(x.momentumBaseline?.signals??0)+" signals";
+  $("btFoot").textContent="Data bars: "+(x.sample?.sourceBars??"—")+" · Warm-up: "+(x.sample?.warmupBars??"—")+" · Holdout: "+(x.sample?.holdoutBars??"—")+" bars · Skipped gap windows: "+(x.sample?.skippedNonContiguousWindows??0)+". Historical close-to-close direction only; not an SL/target hit-rate or profit guarantee.";
+  results.hidden=false;
+  status.textContent="Blind test completed successfully · historical result, not a live signal.";
+ }catch(e){
+  status.className="backtest-status error";
+  status.textContent="Test could not finish: "+String(e.message||e);
+ }finally{
+  btn.disabled=false;btn.textContent="RUN HISTORICAL BLIND TEST";
+ }
+}
+$("runBacktest").addEventListener("click",runBacktest);
 async function syncConnection(){
  try{
   const s=await fetch("/api/status",{cache:"no-store"}).then(r=>r.json());
