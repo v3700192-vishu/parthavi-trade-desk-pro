@@ -1,0 +1,27 @@
+name: NIFTY Historical Blind Backtest
+
+on:
+  push:
+    branches: [nifty-direction-ai]
+    paths:
+      - "scripts/run-nifty-blind-backtest.js"
+      - ".github/workflows/nifty-blind-backtest.yml"
+      - "predictionEngine.js"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  blind-backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout NIFTY direction branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run historical blind holdout
+        run: node scripts/run-nifty-blind-backtest.js
