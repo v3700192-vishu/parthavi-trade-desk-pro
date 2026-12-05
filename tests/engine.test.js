@@ -167,6 +167,9 @@ test("blind holdout includes separate barrier metrics and logistic research base
   const report = backtestNiftyDirection({ niftyCandles: candles(1600, 1) });
   for (const timeframe of ["15M", "30M"]) {
     const result = report.horizonAnalysis[timeframe];
+    assert.ok(report.topDownAlignment[timeframe]);
+    assert.ok(report.topDownAlignment[timeframe].biasSetup.direction);
+    assert.ok(report.topDownAlignment[timeframe].biasSetupEntry.barrier);
     assert.equal(result.barrierAnalysis.targetPoints, 30);
     assert.equal(result.barrierAnalysis.stopPoints, 15);
     assert.ok(result.barrierAnalysis.signals.model);
