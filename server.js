@@ -204,7 +204,9 @@ function reportPage(report){
       </table>
       <h3>Top indicators by timeframe</h3>
       ${["5M","15M","30M","1H"].map(tf=>`<div class="sub">${tf}</div><table><tr><th>Indicator</th><th>Signals</th><th>Accuracy</th><th>95% CI</th></tr>
-      ${(item.indicatorDiagnostics?.blindHoldout?.byTimeframe?.[tf]||[]).slice(0,5).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.signals)}</td><td>${esc(pct(x.accuracyPct))}</td><td>${esc(x.accuracy95CI?.lowerPct)}–${esc(x.accuracy95CI?.upperPct)}%</td></tr>`).join("")}</table>`).join("")}
+      ${(item.indicatorDiagnostics?.blindHoldout?.byTimeframe?.[tf]||[]).slice(0,5).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.signals)}</td><td>${esc(pct(x.accuracyPct))}</td><td>${esc(x.accuracy95CI?.lowerPct)}–${esc(x.accuracy95CI?.upperPct)}%</td></tr>`).join("")}</table>
+      <div class="sub">TradingView-style advanced indicators</div><table><tr><th>Advanced indicator</th><th>Signals</th><th>Accuracy</th><th>95% CI</th></tr>
+      ${(item.indicatorDiagnostics?.blindHoldout?.byTimeframe?.[tf]||[]).filter(x=>x.name.startsWith("TV · ")).sort((a,b)=>(b.accuracy95CI?.lowerPct??-1)-(a.accuracy95CI?.lowerPct??-1)).map(x=>`<tr><td>${esc(x.name.replace("TV · ",""))}</td><td>${esc(x.signals)}</td><td>${esc(pct(x.accuracyPct))}</td><td>${esc(x.accuracy95CI?.lowerPct)}–${esc(x.accuracy95CI?.upperPct)}%</td></tr>`).join("")}</table>`).join("")}
     </section>`).join("");
   const top=item=>item?.accuracy95CI?`${item.accuracy95CI.lowerPct}% – ${item.accuracy95CI.upperPct}%`:"N/A";
   return `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
