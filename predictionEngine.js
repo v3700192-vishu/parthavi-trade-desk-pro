@@ -501,6 +501,25 @@ function wilsonInterval(hits, total) {
   };
 }
 
+// Entry is next 5-minute open; same-bar target/stop ambiguity is conservatively scored as stop.
+export function evaluateBarrierEvent(futureCandles,direction,entryPrice,{targetPoints=30,stopPoints=15}={}){
+ if(![1,-1].includes(direction)||!Number.isFinite(Number(entryPrice))||!Array.isArray(futureCandles)||!futureCandles.length)return null;
+ const entry=Number(entryPrice),target=entry+direction*targetPoints,stop=entry-direction*stopPoints;let mfe=0,mae=0;
+ for(const c of futureCandles){const o=Number(c.o??c.open),h=Number(c.h??c.high),l=Number(c.l??c.low);if(![o,h,l].every(Number.isFinite)||h<l)continue;
+  mfe=Math.max(mfe,direction===1?h-entry:entry-l);mae=Math.max(mae,direction===1?entry-l:h-entry);
+  const gapStop=direction===1?o<=stop:o>=stop,gapTarget=direction===1?o>=target:o<=target;
+  const sl=gapStop||(direction===1?l<=stop:h>=stop),tp=gapTarget||(direction===1?h>=target:l<=target);
+  if(sl&&tp)return{outcome:"STOP_FIRST_SAME_CANDLE",points:-stopPoints,sameCandleBoth:true,maxFavorablePoints:mfe,maxAdversePoints:mae};
+  if(sl){const fill=gapStop?o:stop;return{outcome:"STOP_LOSS",points:direction*(fill-entry),sameCandleBoth:false,maxFavorablePoints:mfe,maxAdversePoints:mae};}
+  if(tp)return{outcome:"TARGET_HIT",points:targetPoints,sameCandleBoth:false,maxFavorablePoints:mfe,maxAdversePoints:mae};
+ }
+ const close=Number(futureCandles.at(-1)?.c??futureCandles.at(-1)?.close);if(!Number.isFinite(close))return null;
+ return{outcome:"TIME_EXIT",points:direction*(close-entry),sameCandleBoth:false,maxFavorablePoints:mfe,maxAdversePoints:mae};
+}
+function createBarrierCounter(){return{signals:0,targetHits:0,stopHits:0,timeExits:0,sameCandleBoth:0,points:0,favorable:0,adverse:0};}
+function recordBarrierOutcome(counter,direction,bars){if(direction!==1&&direction!==-1)return;const result=evaluateBarrierEvent(bars,direction,Number(bars?.[0]?.o));if(!result)return;counter.signals++;if(result.outcome==="TARGET_HIT")counter.targetHits++;else if(result.outcome==="STOP_LOSS"||result.outcome==="STOP_FIRST_SAME_CANDLE")counter.stopHits++;else counter.timeExits++;if(result.sameCandleBoth)counter.sameCandleBoth++;counter.points+=result.points;counter.favorable+=result.maxFavorablePoints;counter.adverse+=result.maxAdversePoints;}
+function summarizeBarrierCounter(c){const resolved=c.targetHits+c.stopHits;return{signals:c.signals,targetHits:c.targetHits,stopHits:c.stopHits,timeExits:c.timeExits,sameCandleBothCountedAsStop:c.sameCandleBoth,targetHitPctOfSignals:c.signals?Number((c.targetHits/c.signals*100).toFixed(1)):null,resolvedHitRatePct:resolved?Number((c.targetHits/resolved*100).toFixed(1)):null,resolvedHitRate95CI:wilsonInterval(c.targetHits,resolved),averageGrossUnderlyingPoints:c.signals?Number((c.points/c.signals).toFixed(2)):null,averageMFEPoints:c.signals?Number((c.favorable/c.signals).toFixed(2)):null,averageMAEPoints:c.signals?Number((c.adverse/c.signals).toFixed(2)):null};}
+
 function createIndicatorAccumulator() {
   return { "5M": new Map(), "15M": new Map(), "30M": new Map(), "1H": new Map() };
 }
@@ -922,7 +941,9 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
   const calibrationAccumulator = createIndicatorAccumulator();
   const holdoutAccumulator = createIndicatorAccumulator();
   const calibrationWindowsByRegime = {};
+  const calibrationAccumulatorByRegime = {};
   const holdoutByRegime = {};
+  const barrierCounters = { model:createBarrierCounter(), legacy:createBarrierCounter(), momentum:createBarrierCounter(), selectedEnsemble:createBarrierCounter(), regimeEnsemble:createBarrierCounter() };
   let calibrationWindows = 0;
   let holdoutWindows = 0;
   let skippedNonContiguous = 0;
@@ -939,14 +960,16 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
     });
   }
 
-  function updateRegime(regimeMap, regime, predicted, legacyPredicted, baselinePredicted, selectedPredicted, actual) {
+  function updateRegime(regimeMap, regime, predicted, legacyPredicted, baselinePredicted, selectedPredicted, regimePredicted, actual, futureBars) {
     if (!regimeMap[regime]) {
       regimeMap[regime] = {
         windows: 0,
         model: createForecastCounter(),
         legacy: createForecastCounter(),
         momentum: createForecastCounter(),
-        selectedEnsemble: createForecastCounter()
+        selectedEnsemble: createForecastCounter(),
+        regimeEnsemble: createForecastCounter(),
+        barriers:{model:createBarrierCounter(),legacy:createBarrierCounter(),momentum:createBarrierCounter(),selectedEnsemble:createBarrierCounter(),regimeEnsemble:createBarrierCounter()}
       };
     }
     const bucket = regimeMap[regime];
@@ -955,6 +978,12 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
     recordForecast(bucket.legacy, legacyPredicted, actual);
     recordForecast(bucket.momentum, baselinePredicted, actual);
     recordForecast(bucket.selectedEnsemble, selectedPredicted, actual);
+    recordForecast(bucket.regimeEnsemble,regimePredicted,actual);
+    recordBarrierOutcome(bucket.barriers.model,predicted,futureBars);
+    recordBarrierOutcome(bucket.barriers.legacy,legacyPredicted,futureBars);
+    recordBarrierOutcome(bucket.barriers.momentum,baselinePredicted,futureBars);
+    recordBarrierOutcome(bucket.barriers.selectedEnsemble,selectedPredicted,futureBars);
+    recordBarrierOutcome(bucket.barriers.regimeEnsemble,regimePredicted,futureBars);
   }
 
   // Calibration uses only data before the final 30% chronological blind holdout.
@@ -969,6 +998,8 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
     const regime = marketRegimeFromPrediction(prediction);
     if (!calibrationWindowsByRegime[regime]) calibrationWindowsByRegime[regime] = 0;
     calibrationWindowsByRegime[regime]++;
+    if (!calibrationAccumulatorByRegime[regime]) calibrationAccumulatorByRegime[regime] = createIndicatorAccumulator();
+    recordIndicatorWindow(calibrationAccumulatorByRegime[regime], prediction, actual);
   }
 
   const calibrationIndicators = summarizeIndicatorAccumulator(calibrationAccumulator, calibrationWindows);
@@ -994,10 +1025,23 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
     if (selectedIndicators.length === 5) break;
   }
 
+  const regimeSpecificSelections = {};
+  for (const [regime, accumulator] of Object.entries(calibrationAccumulatorByRegime)) {
+    const regimeWindows=calibrationWindowsByRegime[regime]||0;
+    const stats=summarizeIndicatorAccumulator(accumulator,regimeWindows)[selectionTimeframe]||[];
+    const minimum=Math.max(30,Math.ceil(regimeWindows*.25));
+    const candidatesForRegime=stats.filter(x=>x.signals>=minimum&&x.accuracy95CI?.lowerPct>50)
+      .sort((a,b)=>(b.accuracy95CI?.lowerPct??0)-(a.accuracy95CI?.lowerPct??0)||(b.accuracyPct??0)-(a.accuracyPct??0));
+    const picks=[],counts={};
+    for(const item of candidatesForRegime){if((counts[item.group]||0)>=2)continue;picks.push({name:item.name,group:item.group,accuracyPct:item.accuracyPct,lowerConfidenceBoundPct:item.accuracy95CI.lowerPct,signals:item.signals,weight:Number(Math.max(.25,item.accuracy95CI.lowerPct-50).toFixed(2))});counts[item.group]=(counts[item.group]||0)+1;if(picks.length===5)break;}
+    regimeSpecificSelections[regime]={calibrationWindows:regimeWindows,selectedIndicators:picks};
+  }
+
   const modelCounter = createForecastCounter();
   const legacyCounter = createForecastCounter();
   const momentumCounter = createForecastCounter();
   const selectedCounter = createForecastCounter();
+  const regimeEnsembleCounter = createForecastCounter();
   const bullish = { signals: 0, hits: 0 };
   const bearish = { signals: 0, hits: 0 };
   const selectedBullish = { signals: 0, hits: 0 };
@@ -1050,6 +1094,19 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
     recordForecast(legacyCounter, legacyPredicted, actual);
     recordForecast(momentumCounter, baselinePredicted, actual);
     recordForecast(selectedCounter, selectedPredicted, actual);
+
+    const regime=marketRegimeFromPrediction(prediction);
+    const picks=regimeSpecificSelections[regime]?.selectedIndicators||[];
+    const frameVotes=[...(prediction.frames?.[selectionTimeframe]?.indicators||[]),...(prediction.frames?.[selectionTimeframe]?.advancedIndicators||[])];
+    const votesByName=new Map(frameVotes.map(x=>[x.name,x.signal]));
+    let rVote=0,rWeight=0,rActive=0;
+    for(const item of picks){const vote=votesByName.get(item.name);if(vote!==1&&vote!==-1)continue;rVote+=vote*item.weight;rWeight+=item.weight;rActive++;}
+    const rScore=rWeight?rVote/rWeight:0;
+    const regimeEnsemblePredicted=picks.length>=3&&rActive>=3?(rScore>=.30?1:rScore<=-.30?-1:0):0;
+    recordForecast(regimeEnsembleCounter,regimeEnsemblePredicted,actual);
+    const futureBars=rows.slice(i+1,i+horizonBars+1);
+    for(const [name,vote] of Object.entries({model:predicted,legacy:legacyPredicted,momentum:baselinePredicted,selectedEnsemble:selectedPredicted,regimeEnsemble:regimeEnsemblePredicted}))recordBarrierOutcome(barrierCounters[name],vote,futureBars);
+
     if (predicted > 0) {
       bullish.signals++;
       if (predicted === actual) bullish.hits++;
@@ -1064,8 +1121,7 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
       selectedBearish.signals++;
       if (selectedPredicted === actual) selectedBearish.hits++;
     }
-    updateRegime(holdoutByRegime, marketRegimeFromPrediction(prediction),
-      predicted, legacyPredicted, baselinePredicted, selectedPredicted, actual);
+    updateRegime(holdoutByRegime,regime,predicted,legacyPredicted,baselinePredicted,selectedPredicted,regimeEnsemblePredicted,actual,futureBars);
   }
 
   const holdoutIndicators = summarizeIndicatorAccumulator(holdoutAccumulator, holdoutWindows);
@@ -1095,7 +1151,9 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
       model: summarizeForecast(value.model, value.windows),
       legacy: summarizeForecast(value.legacy, value.windows),
       momentum: summarizeForecast(value.momentum, value.windows),
-      selectedEnsemble: summarizeForecast(value.selectedEnsemble, value.windows)
+      selectedEnsemble: summarizeForecast(value.selectedEnsemble, value.windows),
+      regimeEnsemble:summarizeForecast(value.regimeEnsemble,value.windows),
+      barrierAnalysis:{model:summarizeBarrierCounter(value.barriers.model),legacy:summarizeBarrierCounter(value.barriers.legacy),momentum:summarizeBarrierCounter(value.barriers.momentum),selectedEnsemble:summarizeBarrierCounter(value.barriers.selectedEnsemble),regimeEnsemble:summarizeBarrierCounter(value.barriers.regimeEnsemble)}
     };
   }
 
@@ -1121,6 +1179,17 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
       ...bearish,
       accuracyPct: bearish.signals ? Number((bearish.hits / bearish.signals * 100).toFixed(1)) : null
     },
+    regimeEnsemble:{
+      available:Object.values(regimeSpecificSelections).some(x=>x.selectedIndicators.length>=3),
+      selectionTimeframe,selectedByRegime:regimeSpecificSelections,
+      signals:regimeEnsembleCounter.signals,
+      coveragePct:holdoutWindows?Number((regimeEnsembleCounter.signals/holdoutWindows*100).toFixed(1)):0,
+      hits:regimeEnsembleCounter.hits,
+      accuracyPct:regimeEnsembleCounter.signals?Number((regimeEnsembleCounter.hits/regimeEnsembleCounter.signals*100).toFixed(1)):null,
+      accuracy95CI:wilsonInterval(regimeEnsembleCounter.hits,regimeEnsembleCounter.signals),
+      rule:"Indicator sets are selected independently within each regime using calibration data only. A regime without enough calibration evidence emits no regime-specific signal."
+    },
+    barrierAnalysis:{targetPoints:30,stopPoints:15,entryRule:"Next 5-minute candle open after forecast candle closes",ambiguousRule:"If both barriers are touched in one 5-minute candle, count the stop first",note:"Underlying NIFTY points only; excludes options pricing, fees, spread and slippage.",byStrategy:Object.fromEntries(Object.entries(barrierCounters).map(([name,c])=>[name,summarizeBarrierCounter(c)]))},
     indicatorDiagnostics: {
       target: "Indicators are scored against the next horizon close-to-close move. Signals are independent per timeframe; zero/neutral votes are not counted.",
       calibration: { windows: calibrationWindows, byTimeframe: calibrationIndicators },
@@ -1129,7 +1198,7 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
       selectedEnsemble
     },
     marketRegimes: regimeSummary,
-    caveat: "Exploratory historical close-to-close direction only. No conclusion about intrabar stop/target, transaction costs or profitability."
+    caveat: "Close-to-close direction remains exploratory. Barrier statistics are an OHLC simulation with next-bar entry, 30-point target and 15-point stop, same-bar dual touch treated as stop, and gross underlying NIFTY points only; they do not establish option profitability."
   };
 }
 
