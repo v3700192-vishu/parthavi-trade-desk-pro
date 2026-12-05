@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aggregateCandles, normalizeCandles, buildNiftyDirection, backtestNiftyDirection } from "../predictionEngine.js";
+import { aggregateCandles, normalizeCandles, buildNiftyDirection, backtestNiftyDirection, evaluateDirectionalPath } from "../predictionEngine.js";
 
 function candles(count=1000,trend=1) {
   const out=[];
@@ -16,6 +16,46 @@ function candles(count=1000,trend=1) {
   }
   return out;
 }
+
+
+test("risk-reward evaluator checks only future candles and treats same-candle dual hit as stop-first",()=>{
+  const base=[
+    {t:1,o:100,h:101,l:99,c:100,v:1},
+    {t:2,o:100,h:131,l:100,c:130,v:1},
+    {t:3,o:130,h:132,l:128,c:131,v:1}
+  ];
+  const win=evaluateDirectionalPath({rows:base,startIndex:0,horizonBars:2,direction:"BULLISH"});
+  assert.equal(win.outcome,"WIN");
+  assert.equal(win.pnlPoints,30);
+  assert.equal(win.exitIndex,1);
+
+  const stopped=evaluateDirectionalPath({
+    rows:[base[0],{...base[1],h:105,l:84,c:90},base[2]],
+    startIndex:0,horizonBars:2,direction:"BULLISH"
+  });
+  assert.equal(stopped.outcome,"LOSS");
+  assert.equal(stopped.pnlPoints,-15);
+
+  const ambiguous=evaluateDirectionalPath({
+    rows:[base[0],{...base[1],h:131,l:84,c:100},base[2]],
+    startIndex:0,horizonBars:2,direction:"BULLISH"
+  });
+  assert.equal(ambiguous.outcome,"AMBIGUOUS");
+  assert.equal(ambiguous.pnlPoints,-15);
+  assert.equal(ambiguous.ambiguousPolicy,"CONSERVATIVE_STOP_FIRST");
+});
+
+test("risk-reward evaluator marks timeouts to market at the horizon close",()=>{
+  const rows=[
+    {t:1,o:100,h:101,l:99,c:100,v:1},
+    {t:2,o:100,h:108,l:98,c:105,v:1},
+    {t:3,o:105,h:110,l:103,c:107,v:1}
+  ];
+  const result=evaluateDirectionalPath({rows,startIndex:0,horizonBars:2,direction:1});
+  assert.equal(result.outcome,"TIMEOUT");
+  assert.equal(result.exitIndex,2);
+  assert.equal(result.pnlPoints,7);
+});
 
 test("normalizes only completed valid candles",()=>{
   const rows=candles(10);
@@ -87,6 +127,11 @@ test("blind holdout only scores exact same-session 15-minute outcomes",()=>{
   assert.ok(report.sample.eligibleWindows>0);
   assert.equal(report.sample.skippedNonContiguousWindows>=0,true);
   assert.ok(report.model.coveragePct>=0&&report.model.coveragePct<=100);
+  assert.equal(report.riskRewardAnalysis["15M"].stopPoints,15);
+  assert.equal(report.riskRewardAnalysis["15M"].targetPoints,30);
+  assert.equal(report.riskRewardAnalysis["30M"].horizonMinutes,30);
+  assert.ok(report.riskRewardAnalysis["15M"].results.directionalModel.signals>=0);
+  assert.ok(["CALIBRATED_ON_CALIBRATION_SPLIT","INSUFFICIENT_TRAINING_SAMPLES"].includes(report.riskRewardAnalysis["15M"].logisticModel.status));
   assert.equal(report.indicatorSet.count,39);
   assert.equal(report.indicatorSet.coreCount,30);
   assert.equal(report.indicatorSet.advancedCount,9);
