@@ -2,7 +2,7 @@ name: NIFTY Historical Blind Backtest
 
 on:
   push:
-    branches: [nifty-direction-ai]
+    branches: [nifty-direction-ai, nifty-direction-ai-research]
     paths:
       - "scripts/run-nifty-blind-backtest.js"
       - ".github/workflows/nifty-blind-backtest.yml"
