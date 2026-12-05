@@ -706,7 +706,7 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
 
     let selectedPredicted = 0;
     if (selectedIndicators.length >= 3) {
-      const values = prediction.frames?.[selectionTimeframe]?.indicators || [];
+      const values = [...(prediction.frames?.[selectionTimeframe]?.indicators || []), ...(prediction.frames?.[selectionTimeframe]?.advancedIndicators || [])];
       const byName = new Map(values.map(x => [x.name, x.signal]));
       let weightedVote = 0, totalWeight = 0, active = 0;
       for (const item of selectedIndicators) {
@@ -861,6 +861,7 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
       coreCount:30,
       advancedCount:9,
       count:39,
+      advancedNames:["TV · SSL Channel (10)","TV · QQE MOD-style dual RSI","TV · Waddah Attar Explosion","TV · Squeeze Momentum","TV · WaveTrend","TV · Choppiness Index","TV · Vortex Indicator","TV · ALMA 9","TV · Chande Kroll Stop-style"],
       names: ["SMA 20","SMA 50","EMA 9","EMA 21","EMA 50","EMA 100","MACD","RSI 14","Stochastic 14","Stoch RSI","CCI 20","Williams %R","ROC 12","Momentum 10","ADX / DI 14","Aroon 25","Ichimoku Cloud","Supertrend 10,3","Parabolic SAR","Bollinger %B 20,2","BB Squeeze Breakout","Keltner Channel","Donchian 20","ATR 14 Regime","Classic Pivot","Session VWAP","OBV Slope","MFI 14","Chaikin Money Flow 20","Chaikin ADL Oscillator"],
       weighting: "Live core model unchanged: Trend 35%, Momentum 30%, Breakout 20%, Volume/Flow 15%; nine advanced TradingView-style indicators are research-only."
     },
