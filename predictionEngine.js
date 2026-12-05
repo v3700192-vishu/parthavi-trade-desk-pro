@@ -989,12 +989,86 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
   };
 }
 
+
+function createTopDownResult() {
+  return {
+    windows: 0,
+    direction: createForecastCounter(),
+    barrier: createBarrierCounter()
+  };
+}
+function summarizeTopDown(value) {
+  const direction = summarizeForecast(value.direction, value.windows);
+  const barrier = summarizeBarrier(value.barrier);
+  const conservativeGrossPoints = value.barrier.targetFirst * 30
+    - (value.barrier.stopFirst + value.barrier.ambiguous) * 15;
+  return {
+    windows: value.windows,
+    direction,
+    barrier,
+    conservativeGrossPointEquivalent: conservativeGrossPoints,
+    conservativeGrossPointsPerSignal: value.barrier.signals
+      ? Number((conservativeGrossPoints / value.barrier.signals).toFixed(2)) : null,
+    conservativeGrossRPerSignal: value.barrier.signals
+      ? Number((conservativeGrossPoints / value.barrier.signals / 15).toFixed(3)) : null,
+    note: "Ambiguous same-candle touches are conservatively counted as stop losses for gross point-equivalent; no-hit outcomes are zero. Excludes all fees, slippage, futures basis, option premium and execution effects."
+  };
+}
+
+function runTopDownAlignmentBacktest({ rows, holdoutStart, horizonBars, horizonMinutes }) {
+  const results = {
+    biasSetup: createTopDownResult(),
+    biasSetupEntry: createTopDownResult()
+  };
+  let skippedNonContiguous = 0;
+  for (let i = Math.max(700, holdoutStart); i + horizonBars < rows.length; i += horizonBars) {
+    const current = rows[i], target = rows[i + horizonBars];
+    if (target.t - current.t !== horizonMinutes * 60 || istDate(target.t) !== istDate(current.t)) {
+      skippedNonContiguous++;
+      continue;
+    }
+    const actual = target.c > current.c ? 1 : target.c < current.c ? -1 : 0;
+    if (!actual) continue;
+    const prediction = buildNiftyDirection({
+      niftyCandles: rows.slice(0, i + 1),
+      bankCandles: [],
+      niftyQuote: null,
+      now: (current.t + FIVE_MIN) * 1000
+    });
+    const bias = sign(Number(prediction.frames?.["30M"]?.score));
+    const setup = sign(Number(prediction.frames?.["15M"]?.score));
+    const entry = sign(Number(prediction.frames?.["5M"]?.score));
+
+    if (bias && setup && bias === setup) {
+      const result = results.biasSetup;
+      result.windows++;
+      recordForecast(result.direction, bias, actual);
+      recordBarrier(result.barrier, rows, i, bias, horizonBars);
+      if (entry && entry === bias) {
+        const strict = results.biasSetupEntry;
+        strict.windows++;
+        recordForecast(strict.direction, entry, actual);
+        recordBarrier(strict.barrier, rows, i, entry, horizonBars);
+      }
+    }
+  }
+  return {
+    horizonMinutes,
+    method: "30M frame score sets the bias; 15M score must agree for setup; optional 5M score must also agree for strict entry. Fixed ±0.15 score threshold; no threshold tuning on the holdout.",
+    skippedNonContiguousWindows: skippedNonContiguous,
+    biasSetup: summarizeTopDown(results.biasSetup),
+    biasSetupEntry: summarizeTopDown(results.biasSetupEntry)
+  };
+}
+
 export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
   const rows = normalizeCandles(niftyCandles, Infinity);
   if (rows.length < 700) return { status: "INSUFFICIENT_HISTORY", sourceBars: rows.length, holdoutWindows: 0 };
   const holdoutStart = Math.floor(rows.length * 0.7);
   const fifteen = runHorizonBacktest({ rows, holdoutStart, horizonBars: 3, horizonMinutes: 15 });
   const thirty = runHorizonBacktest({ rows, holdoutStart, horizonBars: 6, horizonMinutes: 30 });
+  const topDownFifteen = runTopDownAlignmentBacktest({ rows, holdoutStart, horizonBars: 3, horizonMinutes: 15 });
+  const topDownThirty = runTopDownAlignmentBacktest({ rows, holdoutStart, horizonBars: 6, horizonMinutes: 30 });
   const bankRows = normalizeCandles(bankCandles, Infinity);
   return {
     status: "BLIND_HOLDOUT_COMPLETE",
@@ -1036,6 +1110,10 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
     horizonAnalysis: {
       "15M": fifteen,
       "30M": thirty
+    },
+    topDownAlignment: {
+      "15M": topDownFifteen,
+      "30M": topDownThirty
     },
     marketRegimes: {
       "15M": fifteen.marketRegimes,
