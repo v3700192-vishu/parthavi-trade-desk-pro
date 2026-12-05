@@ -50,7 +50,7 @@ async function cached(key,ttl,fn){
   return value;
 }
 async function getQuotes(){
-  return cached("quotes",8000,async()=>{
+  return cached("quotes",4000,async()=>{
     const symbols=["NSE:NIFTY50-INDEX","NSE:NIFTYBANK-INDEX","NSE:INDIAVIX-INDEX"];
     const data=await fyers("/data/quotes",{symbols:symbols.join(",")});
     return {
