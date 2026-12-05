@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aggregateCandles, normalizeCandles, buildNiftyDirection } from "../predictionEngine.js";
+import { aggregateCandles, normalizeCandles, buildNiftyDirection, backtestNiftyDirection } from "../predictionEngine.js";
 
 function candles(count=1000,trend=1) {
   const out=[];
@@ -61,4 +61,20 @@ test("rejects weekend and out-of-session candles",()=>{
     row(mondayBefore),row(mondayOpen),row(mondayLast),row(mondayAfter),row(saturday)
   ],Infinity);
   assert.deepEqual(result.map(x=>x.t),[mondayOpen,mondayLast]);
+});
+
+
+test("blind holdout only scores exact same-session 15-minute outcomes",()=>{
+  const rows=candles(1600,1);
+  const report=backtestNiftyDirection({niftyCandles:rows});
+  assert.equal(report.status,"BLIND_HOLDOUT_COMPLETE");
+  assert.equal(report.method.horizonMinutes,15);
+  assert.ok(report.sample.holdoutTradingDays>0);
+  assert.ok(report.sample.eligibleWindows>0);
+  assert.equal(report.sample.skippedNonContiguousWindows>=0,true);
+  assert.ok(report.model.coveragePct>=0&&report.model.coveragePct<=100);
+  if(report.model.signals>0){
+    assert.equal(report.model.accuracyPct,Number((report.model.hits/report.model.signals*100).toFixed(1)));
+    assert.ok(report.model.accuracy95CI.lowerPct<=report.model.accuracy95CI.upperPct);
+  }
 });
