@@ -405,175 +405,305 @@ function summarizeIndicatorAccumulator(accumulator, windows) {
   return result;
 }
 
-export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
-  const rows=normalizeCandles(niftyCandles,Infinity);
-  if(rows.length<320)return {status:"INSUFFICIENT_HISTORY",sourceBars:rows.length,holdoutWindows:0};
-  const holdoutStart=Math.floor(rows.length*0.7);
-  const bankRows=normalizeCandles(bankCandles,Infinity);
-  let signals=0,hits=0,legacySignals=0,legacyHits=0,baselineSignals=0,baselineHits=0,eligible=0,skippedNonContiguous=0;
-  let bullishSignals=0,bullishHits=0,bearishSignals=0,bearishHits=0,legacyBullSignals=0,legacyBullHits=0,legacyBearSignals=0,legacyBearHits=0;
-  let actualUp=0,actualDown=0;
-  const holdoutDays=new Set();
-  const calibrationAccumulator=createIndicatorAccumulator();
-  const holdoutAccumulator=createIndicatorAccumulator();
-  let calibrationWindows=0;
+function marketRegimeFromPrediction(prediction) {
+  const items = prediction.frames?.["30M"]?.indicators || [];
+  const adx = items.find(x => x.name === "ADX / DI 14")?.value?.adx;
+  if (!Number.isFinite(Number(adx))) return "UNCLASSIFIED";
+  if (Number(adx) >= 25) return "TRENDING";
+  if (Number(adx) < 20) return "RANGING";
+  return "TRANSITION";
+}
 
-  // Indicator selection uses only the chronological calibration segment before the blind holdout.
-  for(let i=700;i<holdoutStart-3;i+=3){
-    const current=rows[i],target=rows[i+3];
-    if(target.t-current.t!==15*60||istDate(target.t)!==istDate(current.t))continue;
-    const actual=target.c>current.c?1:target.c<current.c?-1:0;
-    if(!actual)continue;
-    const sample=rows.slice(0,i+1);
-    const bank=bankRows.filter(x=>x.t<=current.t);
-    const p=buildNiftyDirection({niftyCandles:sample,bankCandles:bank,niftyQuote:null,now:(current.t+FIVE_MIN)*1000});
-    calibrationWindows++;
-    recordIndicatorWindow(calibrationAccumulator,p,actual);
+function createForecastCounter() {
+  return { signals: 0, hits: 0 };
+}
+
+function recordForecast(counter, predicted, actual) {
+  if (!predicted) return;
+  counter.signals++;
+  if (predicted === actual) counter.hits++;
+}
+
+function summarizeForecast(counter, windows) {
+  return {
+    signals: counter.signals,
+    coveragePct: windows ? Number((counter.signals / windows * 100).toFixed(1)) : 0,
+    hits: counter.hits,
+    misses: counter.signals - counter.hits,
+    accuracyPct: counter.signals ? Number((counter.hits / counter.signals * 100).toFixed(1)) : null,
+    accuracy95CI: wilsonInterval(counter.hits, counter.signals)
+  };
+}
+
+function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes }) {
+  const selectionTimeframe = horizonMinutes === 15 ? "15M" : "30M";
+  const calibrationAccumulator = createIndicatorAccumulator();
+  const holdoutAccumulator = createIndicatorAccumulator();
+  const calibrationWindowsByRegime = {};
+  const holdoutByRegime = {};
+  let calibrationWindows = 0;
+  let holdoutWindows = 0;
+  let skippedNonContiguous = 0;
+
+  function predictAt(index) {
+    const current = rows[index];
+    // Historical backtest is NIFTY-only. Bank NIFTY live quote freshness is not
+    // available for old bars, so no synthetic relative-strength input is injected.
+    return buildNiftyDirection({
+      niftyCandles: rows.slice(0, index + 1),
+      bankCandles: [],
+      niftyQuote: null,
+      now: (current.t + FIVE_MIN) * 1000
+    });
   }
 
-  const calibrationIndicators=summarizeIndicatorAccumulator(calibrationAccumulator,calibrationWindows);
-  const selectedIndicators=(calibrationIndicators["15M"]||[])
-    .filter(x=>x.signals>=20&&x.accuracyPct!==null&&x.accuracyPct>50)
-    .slice(0,5)
-    .map(x=>({name:x.name,accuracyPct:x.accuracyPct,signals:x.signals,weight:Number(Math.max(0.01,x.accuracyPct-50).toFixed(2))}));
+  function updateRegime(regimeMap, regime, predicted, legacyPredicted, baselinePredicted, selectedPredicted, actual) {
+    if (!regimeMap[regime]) {
+      regimeMap[regime] = {
+        windows: 0,
+        model: createForecastCounter(),
+        legacy: createForecastCounter(),
+        momentum: createForecastCounter(),
+        selectedEnsemble: createForecastCounter()
+      };
+    }
+    const bucket = regimeMap[regime];
+    bucket.windows++;
+    recordForecast(bucket.model, predicted, actual);
+    recordForecast(bucket.legacy, legacyPredicted, actual);
+    recordForecast(bucket.momentum, baselinePredicted, actual);
+    recordForecast(bucket.selectedEnsemble, selectedPredicted, actual);
+  }
 
-  let selectedSignals=0,selectedHits=0,selectedBullishSignals=0,selectedBullishHits=0;
-  let selectedBearishSignals=0,selectedBearishHits=0;
+  // Calibration uses only data before the final 30% chronological blind holdout.
+  for (let i = 700; i + horizonBars < holdoutStart; i += horizonBars) {
+    const current = rows[i], target = rows[i + horizonBars];
+    if (target.t - current.t !== horizonMinutes * 60 || istDate(target.t) !== istDate(current.t)) continue;
+    const actual = target.c > current.c ? 1 : target.c < current.c ? -1 : 0;
+    if (!actual) continue;
+    const prediction = predictAt(i);
+    calibrationWindows++;
+    recordIndicatorWindow(calibrationAccumulator, prediction, actual);
+    const regime = marketRegimeFromPrediction(prediction);
+    if (!calibrationWindowsByRegime[regime]) calibrationWindowsByRegime[regime] = 0;
+    calibrationWindowsByRegime[regime]++;
+  }
 
-  for(let i=Math.max(700,holdoutStart);i<rows.length-3;i+=3){
-    const current=rows[i];
-    const target=rows[i+3];
-    // A valid 15-minute outcome must be exactly three 5-minute bars later
-    // and remain within the same NSE trading session.
-    if(target.t-current.t!==15*60 || istDate(target.t)!==istDate(current.t)){
+  const calibrationIndicators = summarizeIndicatorAccumulator(calibrationAccumulator, calibrationWindows);
+  const minCalibrationSignals = Math.max(30, Math.ceil(calibrationWindows * 0.25));
+  const candidates = (calibrationIndicators[selectionTimeframe] || [])
+    .filter(x => x.signals >= minCalibrationSignals && x.accuracy95CI?.lowerPct > 50)
+    .sort((a, b) => (b.accuracy95CI?.lowerPct ?? 0) - (a.accuracy95CI?.lowerPct ?? 0)
+      || (b.accuracyPct ?? 0) - (a.accuracyPct ?? 0));
+  // Limit correlated duplicates: no more than two candidates from one indicator family.
+  const selectedIndicators = [];
+  const groupCounts = {};
+  for (const item of candidates) {
+    if ((groupCounts[item.group] || 0) >= 2) continue;
+    selectedIndicators.push({
+      name: item.name,
+      group: item.group,
+      accuracyPct: item.accuracyPct,
+      lowerConfidenceBoundPct: item.accuracy95CI.lowerPct,
+      signals: item.signals,
+      weight: Number(Math.max(0.25, item.accuracy95CI.lowerPct - 50).toFixed(2))
+    });
+    groupCounts[item.group] = (groupCounts[item.group] || 0) + 1;
+    if (selectedIndicators.length === 5) break;
+  }
+
+  const modelCounter = createForecastCounter();
+  const legacyCounter = createForecastCounter();
+  const momentumCounter = createForecastCounter();
+  const selectedCounter = createForecastCounter();
+  const bullish = { signals: 0, hits: 0 };
+  const bearish = { signals: 0, hits: 0 };
+  const selectedBullish = { signals: 0, hits: 0 };
+  const selectedBearish = { signals: 0, hits: 0 };
+  const holdoutDays = new Set();
+  const outcomes = { up: 0, down: 0, flat: 0 };
+
+  for (let i = Math.max(700, holdoutStart); i + horizonBars < rows.length; i += horizonBars) {
+    const current = rows[i], target = rows[i + horizonBars];
+    if (target.t - current.t !== horizonMinutes * 60 || istDate(target.t) !== istDate(current.t)) {
       skippedNonContiguous++;
       continue;
     }
-    eligible++;
+    holdoutWindows++;
     holdoutDays.add(istDate(current.t));
-    const sample=rows.slice(0,i+1);
-    const bank=bankRows.filter(x=>x.t<=current.t);
-    const p=buildNiftyDirection({
-      niftyCandles:sample,bankCandles:bank,niftyQuote:null,now:(current.t+FIVE_MIN)*1000
-    });
-    const actual=target.c>current.c?1:target.c<current.c?-1:0;
-    if(actual===0)continue;
-    if(actual>0)actualUp++;else actualDown++;
-    recordIndicatorWindow(holdoutAccumulator,p,actual);
+    const actual = target.c > current.c ? 1 : target.c < current.c ? -1 : 0;
+    if (!actual) {
+      outcomes.flat++;
+      continue;
+    }
+    if (actual > 0) outcomes.up++; else outcomes.down++;
 
-    const predicted=p.direction==="BULLISH"?1:p.direction==="BEARISH"?-1:0;
-    if(predicted){
-      signals++;
-      if(predicted===actual)hits++;
-      if(predicted>0){bullishSignals++;if(predicted===actual)bullishHits++;}
-      else{bearishSignals++;if(predicted===actual)bearishHits++;}
-    }
-    const legacyPredicted=p.legacyDirection==="BULLISH"?1:p.legacyDirection==="BEARISH"?-1:0;
-    if(legacyPredicted){
-      legacySignals++;
-      if(legacyPredicted===actual)legacyHits++;
-      if(legacyPredicted>0){legacyBullSignals++;if(legacyPredicted===actual)legacyBullHits++;}
-      else{legacyBearSignals++;if(legacyPredicted===actual)legacyBearHits++;}
-    }
-    // Simple momentum benchmark: prior 15-minute close-to-close direction.
-    const prior=rows[i-3];
-    if(prior && current.t-prior.t===15*60 && istDate(prior.t)===istDate(current.t)){
-      const base=current.c>prior.c?1:current.c<prior.c?-1:0;
-      if(base){baselineSignals++;if(base===actual)baselineHits++;}
-    }
+    const prediction = predictAt(i);
+    recordIndicatorWindow(holdoutAccumulator, prediction, actual);
+    const predicted = prediction.direction === "BULLISH" ? 1 : prediction.direction === "BEARISH" ? -1 : 0;
+    const legacyPredicted = prediction.legacyDirection === "BULLISH" ? 1 : prediction.legacyDirection === "BEARISH" ? -1 : 0;
+    const prior = rows[i - horizonBars];
+    const baselinePredicted = prior && current.t - prior.t === horizonMinutes * 60
+      && istDate(prior.t) === istDate(current.t)
+      ? (current.c > prior.c ? 1 : current.c < prior.c ? -1 : 0) : 0;
 
-    // A candidate ensemble is frozen from calibration data before the holdout begins.
-    if(selectedIndicators.length>=3){
-      const values=p.frames?.["15M"]?.indicators||[];
-      const byName=new Map(values.map(x=>[x.name,x.signal]));
-      let weightedVote=0,totalWeight=0,active=0;
-      for(const item of selectedIndicators){
-        const vote=byName.get(item.name);
-        if(vote!==1&&vote!==-1)continue;
-        weightedVote+=vote*item.weight;
-        totalWeight+=item.weight;
+    let selectedPredicted = 0;
+    if (selectedIndicators.length >= 3) {
+      const values = prediction.frames?.[selectionTimeframe]?.indicators || [];
+      const byName = new Map(values.map(x => [x.name, x.signal]));
+      let weightedVote = 0, totalWeight = 0, active = 0;
+      for (const item of selectedIndicators) {
+        const vote = byName.get(item.name);
+        if (vote !== 1 && vote !== -1) continue;
+        weightedVote += vote * item.weight;
+        totalWeight += item.weight;
         active++;
       }
-      const ensembleScore=totalWeight?weightedVote/totalWeight:0;
-      const ensemblePrediction=active>=3&&ensembleScore>=0.25?1:active>=3&&ensembleScore<=-0.25?-1:0;
-      if(ensemblePrediction){
-        selectedSignals++;
-        if(ensemblePrediction===actual)selectedHits++;
-        if(ensemblePrediction>0){selectedBullishSignals++;if(ensemblePrediction===actual)selectedBullishHits++;}
-        else{selectedBearishSignals++;if(ensemblePrediction===actual)selectedBearishHits++;}
-      }
+      const ensembleScore = totalWeight ? weightedVote / totalWeight : 0;
+      selectedPredicted = active >= 3 && ensembleScore >= 0.30 ? 1
+        : active >= 3 && ensembleScore <= -0.30 ? -1 : 0;
     }
+
+    recordForecast(modelCounter, predicted, actual);
+    recordForecast(legacyCounter, legacyPredicted, actual);
+    recordForecast(momentumCounter, baselinePredicted, actual);
+    recordForecast(selectedCounter, selectedPredicted, actual);
+    if (predicted > 0) {
+      bullish.signals++;
+      if (predicted === actual) bullish.hits++;
+    } else if (predicted < 0) {
+      bearish.signals++;
+      if (predicted === actual) bearish.hits++;
+    }
+    if (selectedPredicted > 0) {
+      selectedBullish.signals++;
+      if (selectedPredicted === actual) selectedBullish.hits++;
+    } else if (selectedPredicted < 0) {
+      selectedBearish.signals++;
+      if (selectedPredicted === actual) selectedBearish.hits++;
+    }
+    updateRegime(holdoutByRegime, marketRegimeFromPrediction(prediction),
+      predicted, legacyPredicted, baselinePredicted, selectedPredicted, actual);
   }
-  const accuracyPct=signals?Number((hits/signals*100).toFixed(1)):null;
-  const legacyAccuracyPct=legacySignals?Number((legacyHits/legacySignals*100).toFixed(1)):null;
-  const baselineAccuracyPct=baselineSignals?Number((baselineHits/baselineSignals*100).toFixed(1)):null;
-  const holdoutIndicators=summarizeIndicatorAccumulator(holdoutAccumulator,eligible);
+
+  const holdoutIndicators = summarizeIndicatorAccumulator(holdoutAccumulator, holdoutWindows);
+  const selectedEnsemble = {
+    available: selectedIndicators.length >= 3,
+    selectionTimeframe,
+    selectedCount: selectedIndicators.length,
+    selectedIndicators,
+    signals: selectedCounter.signals,
+    coveragePct: holdoutWindows ? Number((selectedCounter.signals / holdoutWindows * 100).toFixed(1)) : 0,
+    hits: selectedCounter.hits,
+    misses: selectedCounter.signals - selectedCounter.hits,
+    accuracyPct: selectedCounter.signals ? Number((selectedCounter.hits / selectedCounter.signals * 100).toFixed(1)) : null,
+    accuracy95CI: wilsonInterval(selectedCounter.hits, selectedCounter.signals),
+    bullish: { signals: selectedBullish.signals, hits: selectedBullish.hits,
+      accuracyPct: selectedBullish.signals ? Number((selectedBullish.hits / selectedBullish.signals * 100).toFixed(1)) : null },
+    bearish: { signals: selectedBearish.signals, hits: selectedBearish.hits,
+      accuracyPct: selectedBearish.signals ? Number((selectedBearish.hits / selectedBearish.signals * 100).toFixed(1)) : null },
+    rule: "Candidates require at least 30 calibration signals and a calibration 95% Wilson lower bound above 50%; at most two candidates per indicator family; at least three active votes and a weighted vote of >= 0.30 or <= -0.30. Research only."
+  };
+
+  const regimeSummary = {};
+  for (const [name, value] of Object.entries(holdoutByRegime)) {
+    regimeSummary[name] = {
+      windows: value.windows,
+      model: summarizeForecast(value.model, value.windows),
+      legacy: summarizeForecast(value.legacy, value.windows),
+      momentum: summarizeForecast(value.momentum, value.windows),
+      selectedEnsemble: summarizeForecast(value.selectedEnsemble, value.windows)
+    };
+  }
+
   return {
-    status:"BLIND_HOLDOUT_COMPLETE",
-    instrument:"NIFTY",
-    dataSource:"FYERS_HISTORICAL_5M",
-    evaluation:"15-minute close-to-close direction; not intrabar SL/target hit-rate",
-    method:{
-      split:"Chronological first 70% calibration / final 30% blind holdout",
-      horizonMinutes:15,
-      predictionStepMinutes:15,
-      candlesUsed:"Only completed 5-minute candles available at each prediction point",
-      sessionRule:"Target candle must be exactly 3 bars / 15 minutes later in the same NSE session",
-      quoteHandling:"No synthetic live quote; historical candles only",
-      indicatorSelection:"Top 5 15M indicators selected only from calibration data; minimum 20 signals and >50% calibration accuracy; selected set frozen before holdout"
+    horizonMinutes,
+    selectionTimeframe,
+    sample: {
+      calibrationWindows,
+      holdoutWindows,
+      holdoutTradingDays: holdoutDays.size,
+      skippedNonContiguousWindows: skippedNonContiguous,
+      outcomes,
+      calibrationRegimes: calibrationWindowsByRegime
     },
-    sample:{
-      sourceBars:rows.length,
-      warmupBars:holdoutStart,
-      holdoutBars:rows.length-holdoutStart,
-      holdoutTradingDays:holdoutDays.size,
-      eligibleWindows:eligible,
-      skippedNonContiguousWindows:skippedNonContiguous,
-      calibrationWindows
+    model: summarizeForecast(modelCounter, holdoutWindows),
+    legacyModel: summarizeForecast(legacyCounter, holdoutWindows),
+    momentumBaseline: summarizeForecast(momentumCounter, holdoutWindows),
+    bullish: {
+      ...bullish,
+      accuracyPct: bullish.signals ? Number((bullish.hits / bullish.signals * 100).toFixed(1)) : null
     },
-    model:{
-      signals,coveragePct:eligible?Number((signals/eligible*100).toFixed(1)):0,
-      hits,misses:signals-hits,accuracyPct,accuracy95CI:wilsonInterval(hits,signals),
-      bullish:{signals:bullishSignals,hits:bullishHits,accuracyPct:bullishSignals?Number((bullishHits/bullishSignals*100).toFixed(1)):null},
-      bearish:{signals:bearishSignals,hits:bearishHits,accuracyPct:bearishSignals?Number((bearishHits/bearishSignals*100).toFixed(1)):null}
+    bearish: {
+      ...bearish,
+      accuracyPct: bearish.signals ? Number((bearish.hits / bearish.signals * 100).toFixed(1)) : null
     },
-    momentumBaseline:{
-      signals:baselineSignals,coveragePct:eligible?Number((baselineSignals/eligible*100).toFixed(1)):0,
-      hits:baselineHits,misses:baselineSignals-baselineHits,accuracyPct:baselineAccuracyPct,
-      accuracy95CI:wilsonInterval(baselineHits,baselineSignals)
+    indicatorDiagnostics: {
+      target: "Indicators are scored against the next horizon close-to-close move. Signals are independent per timeframe; zero/neutral votes are not counted.",
+      calibration: { windows: calibrationWindows, byTimeframe: calibrationIndicators },
+      selectedIndicators,
+      blindHoldout: { windows: holdoutWindows, byTimeframe: holdoutIndicators },
+      selectedEnsemble
     },
-    legacyModel:{
-      signals:legacySignals,coveragePct:eligible?Number((legacySignals/eligible*100).toFixed(1)):0,
-      hits:legacyHits,misses:legacySignals-legacyHits,accuracyPct:legacyAccuracyPct,
-      accuracy95CI:wilsonInterval(legacyHits,legacySignals),
-      bullish:{signals:legacyBullSignals,hits:legacyBullHits,accuracyPct:legacyBullSignals?Number((legacyBullHits/legacyBullSignals*100).toFixed(1)):null},
-      bearish:{signals:legacyBearSignals,hits:legacyBearHits,accuracyPct:legacyBearSignals?Number((legacyBearHits/legacyBearSignals*100).toFixed(1)):null}
+    marketRegimes: regimeSummary,
+    caveat: "Exploratory historical close-to-close direction only. No conclusion about intrabar stop/target, transaction costs or profitability."
+  };
+}
+
+export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
+  const rows = normalizeCandles(niftyCandles, Infinity);
+  if (rows.length < 700) return { status: "INSUFFICIENT_HISTORY", sourceBars: rows.length, holdoutWindows: 0 };
+  const holdoutStart = Math.floor(rows.length * 0.7);
+  const fifteen = runHorizonBacktest({ rows, holdoutStart, horizonBars: 3, horizonMinutes: 15 });
+  const thirty = runHorizonBacktest({ rows, holdoutStart, horizonBars: 6, horizonMinutes: 30 });
+  const bankRows = normalizeCandles(bankCandles, Infinity);
+  return {
+    status: "BLIND_HOLDOUT_COMPLETE",
+    instrument: "NIFTY",
+    dataSource: "PROVIDER_HISTORICAL_5M",
+    evaluation: "15-minute and 30-minute close-to-close direction; not intrabar SL/target hit-rate",
+    method: {
+      split: "Chronological first 70% calibration / final 30% blind holdout",
+      horizons: [15, 30],
+      candlesUsed: "Only completed 5-minute candles available at each prediction point",
+      sessionRule: "Each outcome must be exactly 3 or 6 five-minute bars later in the same NSE session",
+      quoteHandling: "No synthetic live quote; historical candles only",
+      marketRegime: "30M ADX: TRENDING >=25, RANGING <20, otherwise TRANSITION",
+      selection: "Indicators selected only from calibration data; candidate sets frozen before the blind holdout"
     },
-    indicatorDiagnostics:{
-      target:"Next 15-minute close-to-close move. Every indicator is evaluated independently by its own timeframe.",
-      calibration:{windows:calibrationWindows,byTimeframe:calibrationIndicators},
-      selected15mIndicators:selectedIndicators,
-      blindHoldout:{windows:eligible,byTimeframe:holdoutIndicators},
-      selectedEnsemble:{
-        selectedCount:selectedIndicators.length,
-        selectedNames:selectedIndicators.map(x=>x.name),
-        signals:selectedSignals,
-        coveragePct:eligible?Number((selectedSignals/eligible*100).toFixed(1)):0,
-        hits:selectedHits,
-        misses:selectedSignals-selectedHits,
-        accuracyPct:selectedSignals?Number((selectedHits/selectedSignals*100).toFixed(1)):null,
-        accuracy95CI:wilsonInterval(selectedHits,selectedSignals),
-        bullish:{signals:selectedBullishSignals,hits:selectedBullishHits,accuracyPct:selectedBullishSignals?Number((selectedBullishHits/selectedBullishSignals*100).toFixed(1)):null},
-        bearish:{signals:selectedBearishSignals,hits:selectedBearishHits,accuracyPct:selectedBearishSignals?Number((selectedBearishHits/selectedBearishSignals*100).toFixed(1)):null},
-        rule:"At least 3 selected indicators must actively vote; weighted average vote must be >= +0.25 or <= -0.25. This is a research candidate, not a live production model."
-      }
+    sample: {
+      sourceBars: rows.length,
+      calibrationBars: holdoutStart,
+      holdoutBars: rows.length - holdoutStart,
+      eligibleWindows: fifteen.sample.holdoutWindows,
+      holdoutTradingDays: fifteen.sample.holdoutTradingDays,
+      skippedNonContiguousWindows: fifteen.sample.skippedNonContiguousWindows,
+      calibrationWindows: fifteen.sample.calibrationWindows,
+      thirtyMinuteWindows: thirty.sample.holdoutWindows
     },
-    indicatorSet:{
-      count:30,
-      names:["SMA 20","SMA 50","EMA 9","EMA 21","EMA 50","EMA 100","MACD","RSI 14","Stochastic 14","Stoch RSI","CCI 20","Williams %R","ROC 12","Momentum 10","ADX / DI 14","Aroon 25","Ichimoku Cloud","Supertrend 10,3","Parabolic SAR","Bollinger %B 20,2","BB Squeeze Breakout","Keltner Channel","Donchian 20","ATR 14 Regime","Classic Pivot","Session VWAP","OBV Slope","MFI 14","Chaikin Money Flow 20","Chaikin ADL Oscillator"],
-      weighting:"Trend 35%, Momentum 30%, Breakout 20%, Volume/Flow 15%; ATR is diagnostic-only"
+    model: fifteen.model,
+    momentumBaseline: fifteen.momentumBaseline,
+    legacyModel: fifteen.legacyModel,
+    indicatorDiagnostics: {
+      target: fifteen.indicatorDiagnostics.target,
+      calibration: fifteen.indicatorDiagnostics.calibration,
+      selected15mIndicators: fifteen.indicatorDiagnostics.selectedIndicators,
+      blindHoldout: fifteen.indicatorDiagnostics.blindHoldout,
+      selectedEnsemble: fifteen.indicatorDiagnostics.selectedEnsemble
     },
-    outcomeDistribution:{upWindows:actualUp,downWindows:actualDown},
-    caveat:"Historical holdout is exploratory. Accuracy is measured on 15-minute close direction and does not establish future profitability or SL/target performance. Per-indicator ranking and the selected candidate can overfit this short history; no production weights are changed from this report."
+    horizonAnalysis: {
+      "15M": fifteen,
+      "30M": thirty
+    },
+    marketRegimes: {
+      "15M": fifteen.marketRegimes,
+      "30M": thirty.marketRegimes
+    },
+    indicatorSet: {
+      count: 30,
+      names: ["SMA 20","SMA 50","EMA 9","EMA 21","EMA 50","EMA 100","MACD","RSI 14","Stochastic 14","Stoch RSI","CCI 20","Williams %R","ROC 12","Momentum 10","ADX / DI 14","Aroon 25","Ichimoku Cloud","Supertrend 10,3","Parabolic SAR","Bollinger %B 20,2","BB Squeeze Breakout","Keltner Channel","Donchian 20","ATR 14 Regime","Classic Pivot","Session VWAP","OBV Slope","MFI 14","Chaikin Money Flow 20","Chaikin ADL Oscillator"],
+      weighting: "Live model unchanged: Trend 35%, Momentum 30%, Breakout 20%, Volume/Flow 15%; ATR is diagnostic-only"
+    },
+    caveat: "Accuracy is based on historical close-to-close direction and does not establish future profitability, SL/target performance or calibrated probability. Indicator selection is research-only; no live production weights are changed."
   };
 }
