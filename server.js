@@ -199,9 +199,20 @@ function reportPage(report){
       </div>
       <div class="sub">Selected indicators: ${esc((item.indicatorDiagnostics?.selectedEnsemble?.selectedIndicators||[]).map(x=>x.name).join(", ")||"No stable candidate passed calibration")}</div>
       <h3>Market regime holdout</h3>
-      <table><tr><th>Regime</th><th>Windows</th><th>Model</th><th>Momentum</th></tr>
-      ${Object.entries(item.marketRegimes||{}).map(([name,r])=>`<tr><td>${esc(name)}</td><td>${esc(r.windows)}</td><td>${esc(pct(r.model?.accuracyPct))}</td><td>${esc(pct(r.momentum?.accuracyPct))}</td></tr>`).join("")||"<tr><td colspan='4'>No regime observations</td></tr>"}
+      <table><tr><th>Regime</th><th>Windows</th><th>Model</th><th>Momentum</th><th>Regime ensemble</th></tr>
+      ${Object.entries(item.marketRegimes||{}).map(([name,r])=>`<tr><td>${esc(name)}</td><td>${esc(r.windows)}</td><td>${esc(pct(r.model?.accuracyPct))}</td><td>${esc(pct(r.momentum?.accuracyPct))}</td><td>${esc(pct(r.regimeEnsemble?.accuracyPct))} · ${esc(r.regimeEnsemble?.signals??0)} signals</td></tr>`).join("")||"<tr><td colspan='5'>No regime observations</td></tr>"}
       </table>
+      <h3>Regime-specific ensemble · research only</h3>
+      <div class="grid">
+        <div class="cell"><small>Holdout accuracy</small><strong>${esc(pct(item.regimeEnsemble?.accuracyPct))}</strong></div>
+        <div class="cell"><small>Signal coverage</small><strong>${esc(pct(item.regimeEnsemble?.coveragePct))}</strong></div>
+        <div class="cell"><small>Signals / hits</small><strong>${esc(item.regimeEnsemble?.signals??0)} / ${esc(item.regimeEnsemble?.hits??0)}</strong></div>
+        <div class="cell"><small>95% confidence interval</small><strong>${esc(item.regimeEnsemble?.accuracy95CI?.lowerPct??"N/A")}–${esc(item.regimeEnsemble?.accuracy95CI?.upperPct??"N/A")}%</strong></div>
+      </div>
+      <div class="sub">Regime calibration selections: ${esc(Object.entries(item.regimeEnsemble?.selectedByRegime||{}).map(([name,data])=>name+": "+(data.selectedIndicators||[]).map(x=>x.name).join(", ")).join(" · ")||"No regime had enough calibration evidence")}</div>
+      <div class="sub">Separate +30 / −15 underlying-point event test · next 5M candle open · same-candle double touch counted as stop</div>
+      <table><tr><th>Strategy</th><th>Signals</th><th>Target</th><th>Stop</th><th>Timeout</th><th>Gross avg pts/event</th><th>Avg MFE</th><th>Avg MAE</th></tr>
+      ${Object.entries(item.barrierAnalysis?.byStrategy||{}).map(([name,x])=>`<tr><td>${esc(name)}</td><td>${esc(x.signals)}</td><td>${esc(x.targetHits)}</td><td>${esc(x.stopHits)}</td><td>${esc(x.timeExits)}</td><td>${esc(x.averageGrossUnderlyingPoints)}</td><td>${esc(x.averageMFEPoints)}</td><td>${esc(x.averageMAEPoints)}</td></tr>`).join("")||"<tr><td colspan='8'>Event test not available</td></tr>"}</table>
       <h3>Top indicators by timeframe</h3>
       ${["5M","15M","30M","1H"].map(tf=>`<div class="sub">${tf}</div><table><tr><th>Indicator</th><th>Signals</th><th>Accuracy</th><th>95% CI</th></tr>
       ${(item.indicatorDiagnostics?.blindHoldout?.byTimeframe?.[tf]||[]).slice(0,5).map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.signals)}</td><td>${esc(pct(x.accuracyPct))}</td><td>${esc(x.accuracy95CI?.lowerPct)}–${esc(x.accuracy95CI?.upperPct)}%</td></tr>`).join("")}</table>
