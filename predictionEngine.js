@@ -13,6 +13,20 @@ function sessionStart(date) {
   return Date.parse(`${date}T03:45:00Z`) / 1000;
 }
 
+const IST_SESSION_PARTS = new Intl.DateTimeFormat("en-GB", {
+  timeZone: IST, weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+});
+
+function isRegularNseCandle(epochSeconds) {
+  const parts = Object.fromEntries(
+    IST_SESSION_PARTS.formatToParts(new Date(epochSeconds * 1000)).map(x => [x.type, x.value])
+  );
+  const minuteOfDay = Number(parts.hour) * 60 + Number(parts.minute);
+  return ["Mon", "Tue", "Wed", "Thu", "Fri"].includes(parts.weekday)
+    && minuteOfDay >= 9 * 60 + 15
+    && minuteOfDay < 15 * 60 + 30;
+}
+
 export function normalizeCandles(rows, nowSeconds = Date.now() / 1000) {
   if (!Array.isArray(rows)) return [];
   const seen = new Map();
@@ -21,6 +35,7 @@ export function normalizeCandles(rows, nowSeconds = Date.now() / 1000) {
       ? { t: Number(row[0]), o: Number(row[1]), h: Number(row[2]), l: Number(row[3]), c: Number(row[4]), v: Number(row[5] || 0) }
       : { t: Number(row.t ?? row.time), o: Number(row.o ?? row.open), h: Number(row.h ?? row.high), l: Number(row.l ?? row.low), c: Number(row.c ?? row.close), v: Number(row.v ?? row.volume ?? 0) };
     if (![c.t,c.o,c.h,c.l,c.c].every(Number.isFinite) || c.t <= 0 || c.t + FIVE_MIN > nowSeconds) continue;
+    if (!isRegularNseCandle(c.t)) continue;
     if (c.h < Math.max(c.o,c.c) || c.l > Math.min(c.o,c.c) || c.h < c.l) continue;
     seen.set(c.t, c);
   }
