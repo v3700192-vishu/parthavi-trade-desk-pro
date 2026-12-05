@@ -253,8 +253,8 @@ function metrics(candles){
  if(hist>0)legacyScore+=.45;else if(hist<0)legacyScore-=.45;
  if(roc>.04)legacyScore+=.3;else if(roc<-.04)legacyScore-=.3;
  if(last>e21)legacyScore+=.25;else legacyScore-=.25;
- const rv=candles.slice(-5).reduce((s,x)=>s+x.v,0)/5,bv=candles.slice(-25,-5).reduce((s,x)=>s+x.v,0)/20;
- return {score:Number(score.toFixed(4)),legacyScore:Number(legacyScore.toFixed(4)),close:last,ema8:e8,ema21:e21,ema50:e50,rsi:strength,macdHistogram:hist,rocPct:roc,volumeRatio:bv>0?rv/bv:null,indicators:list,indicatorCount:list.length,indicatorGroups:{trend:Number(trendScore.toFixed(3)),momentum:Number(momentumScore.toFixed(3)),breakout:Number(breakoutScore.toFixed(3)),flow:Number(flowScore.toFixed(3))}};
+ const recentVolume=candles.slice(-5).reduce((s,x)=>s+x.v,0)/5,baseVolume=candles.slice(-25,-5).reduce((s,x)=>s+x.v,0)/20;
+ return {score:Number(score.toFixed(4)),legacyScore:Number(legacyScore.toFixed(4)),close:last,ema8:e8,ema21:e21,ema50:e50,rsi:strength,macdHistogram:hist,rocPct:roc,volumeRatio:baseVolume>0?recentVolume/baseVolume:null,indicators:list,indicatorCount:list.length,indicatorGroups:{trend:Number(trendScore.toFixed(3)),momentum:Number(momentumScore.toFixed(3)),breakout:Number(breakoutScore.toFixed(3)),flow:Number(flowScore.toFixed(3))}};
 }
 
 function sign(n) { return n>0.15?1:n< -0.15?-1:0; }
