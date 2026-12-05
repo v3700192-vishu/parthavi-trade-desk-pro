@@ -1,12 +1,20 @@
 const IST = "Asia/Kolkata";
 const FIVE_MIN = 300;
 
+const IST_DATE_FORMATTER = new Intl.DateTimeFormat("en-CA", {
+  timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit"
+});
+const IST_DATE_CACHE = new Map();
 function istDate(epochSeconds) {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: IST, year: "numeric", month: "2-digit", day: "2-digit"
-  }).formatToParts(new Date(epochSeconds * 1000));
-  const p = Object.fromEntries(parts.map(x => [x.type, x.value]));
-  return `${p.year}-${p.month}-${p.day}`;
+  const key=Number(epochSeconds);
+  const cached=IST_DATE_CACHE.get(key);
+  if(cached)return cached;
+  const parts=IST_DATE_FORMATTER.formatToParts(new Date(key*1000));
+  const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));
+  const day=`${p.year}-${p.month}-${p.day}`;
+  if(IST_DATE_CACHE.size>30000)IST_DATE_CACHE.clear();
+  IST_DATE_CACHE.set(key,day);
+  return day;
 }
 
 function sessionStart(date) {
