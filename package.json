@@ -6,8 +6,9 @@
   "description": "Standalone read-only NIFTY direction intelligence app using FYERS market data",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test tests/engine.test.js",
-    "check": "node --check server.js && node --check predictionEngine.js && node --check tests/engine.test.js"
+    "test": "node --test",
+    "check": "node --check server.js && node --check predictionEngine.js && node --check researchBacktest.js && node --check scripts/run-nifty-research-backtest.js && node --check tests/engine.test.js && node --check tests/research-backtest.test.js",
+    "research:backtest": "node scripts/run-nifty-research-backtest.js"
   },
   "engines": {
     "node": ">=20"
