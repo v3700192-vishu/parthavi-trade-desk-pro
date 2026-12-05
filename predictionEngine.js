@@ -592,6 +592,331 @@ function summarizeForecast(counter, windows) {
   };
 }
 
+
+export function evaluateDirectionalPath({
+  rows, startIndex, horizonBars, direction, stopPoints=15, targetPoints=30
+}={}) {
+  const side=direction===1||direction==="BULLISH"?1:
+    direction===-1||direction==="BEARISH"?-1:0;
+  if(!Array.isArray(rows)||!Number.isInteger(startIndex)||!Number.isInteger(horizonBars)||
+    horizonBars<1||startIndex<0||startIndex+horizonBars>=rows.length||!side||
+    !Number.isFinite(stopPoints)||stopPoints<=0||!Number.isFinite(targetPoints)||targetPoints<=0) return null;
+  const entry=Number(rows[startIndex]?.c);
+  if(!Number.isFinite(entry)||entry<=0)return null;
+  const stop=entry-side*stopPoints,target=entry+side*targetPoints;
+  let mfe=0,mae=0,exitPrice=null,exitIndex=null,outcome="TIMEOUT";
+  for(let i=startIndex+1;i<=startIndex+horizonBars;i++){
+    const candle=rows[i],high=Number(candle?.h),low=Number(candle?.l);
+    if(!Number.isFinite(high)||!Number.isFinite(low)||high<low)return null;
+    mfe=Math.max(mfe,side===1?high-entry:entry-low);
+    mae=Math.max(mae,side===1?entry-low:high-entry);
+    const targetHit=side===1?high>=target:low<=target;
+    const stopHit=side===1?low<=stop:high>=stop;
+    if(targetHit&&stopHit){
+      outcome="AMBIGUOUS";
+      exitPrice=stop;
+      exitIndex=i;
+      break;
+    }
+    if(stopHit){
+      outcome="LOSS";
+      exitPrice=stop;
+      exitIndex=i;
+      break;
+    }
+    if(targetHit){
+      outcome="WIN";
+      exitPrice=target;
+      exitIndex=i;
+      break;
+    }
+  }
+  if(exitPrice===null){
+    exitIndex=startIndex+horizonBars;
+    exitPrice=Number(rows[exitIndex]?.c);
+    if(!Number.isFinite(exitPrice))return null;
+  }
+  return {
+    outcome,side,entry,stop,target,exitPrice,exitIndex,
+    barsHeld:exitIndex-startIndex,
+    pnlPoints:Number((side*(exitPrice-entry)).toFixed(2)),
+    mfePoints:Number(Math.max(0,mfe).toFixed(2)),
+    maePoints:Number(Math.max(0,mae).toFixed(2)),
+    ambiguousPolicy:outcome==="AMBIGUOUS"?"CONSERVATIVE_STOP_FIRST":null
+  };
+}
+
+function riskFeatures(prediction,side){
+  const frames=prediction?.frames||{};
+  const frame=(name,key)=>Number(frames[name]?.[key]||0);
+  const group=(name,key)=>Number(frames[name]?.indicatorGroups?.[key]||0);
+  return [
+    side*Number(prediction?.score||0),
+    side*Number(prediction?.legacyScore||0)/3.2,
+    side*frame("5M","score"),side*frame("15M","score"),
+    side*frame("30M","score"),side*frame("1H","score"),
+    side*frame("15M","legacyScore")/3.2,
+    side*frame("30M","legacyScore")/3.2,
+    side*group("15M","trend"),side*group("15M","momentum"),
+    side*group("30M","trend"),side*group("30M","momentum")
+  ].map(x=>Math.max(-1,Math.min(1,Number.isFinite(x)?x:0)));
+}
+
+function logisticSigmoid(value){
+  const x=Math.max(-25,Math.min(25,value));
+  return 1/(1+Math.exp(-x));
+}
+
+function fitLogistic(samples){
+  if(!Array.isArray(samples)||samples.length<60)return null;
+  const dimensions=samples[0].x.length;
+  if(!dimensions||samples.some(s=>s.x.length!==dimensions||!Number.isFinite(s.y)))return null;
+  const weights=Array(dimensions+1).fill(0);
+  const iterations=500,learningRate=0.12,regularization=0.035;
+  for(let step=0;step<iterations;step++){
+    const gradient=Array(dimensions+1).fill(0);
+    for(const sample of samples){
+      let z=weights[0];
+      for(let i=0;i<dimensions;i++)z+=weights[i+1]*sample.x[i];
+      const error=logisticSigmoid(z)-sample.y;
+      gradient[0]+=error;
+      for(let i=0;i<dimensions;i++)gradient[i+1]+=error*sample.x[i];
+    }
+    for(let i=0;i<weights.length;i++){
+      const penalty=i===0?0:regularization*weights[i];
+      weights[i]-=learningRate*((gradient[i]/samples.length)+penalty);
+    }
+  }
+  return {weights,trainingSamples:samples.length,dimensions,iterations,regularization};
+}
+
+function logisticProbability(model,features){
+  if(!model||!Array.isArray(features)||features.length!==model.dimensions)return null;
+  let z=model.weights[0];
+  for(let i=0;i<features.length;i++)z+=model.weights[i+1]*features[i];
+  return logisticSigmoid(z);
+}
+
+function createEventCounter(){
+  return {signals:0,wins:0,stopLosses:0,ambiguous:0,timeouts:0,
+    netPoints:0,grossProfit:0,grossLoss:0,mfeTotal:0,maeTotal:0};
+}
+
+function recordEvent(counter,event){
+  if(!event)return;
+  counter.signals++;
+  if(event.outcome==="WIN")counter.wins++;
+  else if(event.outcome==="LOSS")counter.stopLosses++;
+  else if(event.outcome==="AMBIGUOUS")counter.ambiguous++;
+  else counter.timeouts++;
+  counter.netPoints+=event.pnlPoints;
+  if(event.pnlPoints>0)counter.grossProfit+=event.pnlPoints;
+  else counter.grossLoss+=Math.abs(event.pnlPoints);
+  counter.mfeTotal+=event.mfePoints;
+  counter.maeTotal+=event.maePoints;
+}
+
+function summarizeEventCounter(counter,windows){
+  const resolved=counter.wins+counter.stopLosses+counter.ambiguous;
+  return {
+    signals:counter.signals,
+    coveragePct:windows?Number((counter.signals/windows*100).toFixed(1)):0,
+    wins:counter.wins,stopLosses:counter.stopLosses,ambiguous:counter.ambiguous,
+    timeouts:counter.timeouts,resolvedSignals:resolved,
+    targetBeforeStopPct:resolved?Number((counter.wins/resolved*100).toFixed(1)):null,
+    targetHitPct:counter.signals?Number((counter.wins/counter.signals*100).toFixed(1)):null,
+    accuracy95CI:wilsonInterval(counter.wins,resolved),
+    netPoints:Number(counter.netPoints.toFixed(2)),
+    avgNetPoints:counter.signals?Number((counter.netPoints/counter.signals).toFixed(2)):null,
+    profitFactor:counter.grossLoss?Number((counter.grossProfit/counter.grossLoss).toFixed(2)):
+      counter.grossProfit>0?"INF":null,
+    avgMFE:counter.signals?Number((counter.mfeTotal/counter.signals).toFixed(2)):null,
+    avgMAE:counter.signals?Number((counter.maeTotal/counter.signals).toFixed(2)):null
+  };
+}
+
+function addProbabilityScore(probability,event,stats){
+  if(!Number.isFinite(probability)||!event||!["WIN","LOSS"].includes(event.outcome))return;
+  const actual=event.outcome==="WIN"?1:0;
+  stats.count++;
+  stats.brierTotal+=(probability-actual)**2;
+  stats.logLossTotal-=actual*Math.log(Math.max(1e-8,probability))+
+    (1-actual)*Math.log(Math.max(1e-8,1-probability));
+  const bin=probability<0.5?"<50%":probability<0.55?"50–55%":
+    probability<0.60?"55–60%":probability<0.65?"60–65%":"65%+";
+  if(!stats.bins[bin])stats.bins[bin]={samples:0,probabilityTotal:0,wins:0};
+  stats.bins[bin].samples++;
+  stats.bins[bin].probabilityTotal+=probability;
+  if(actual)stats.bins[bin].wins++;
+}
+
+function summarizeProbabilityScore(stats){
+  return {
+    samples:stats.count,
+    brierScore:stats.count?Number((stats.brierTotal/stats.count).toFixed(4)):null,
+    logLoss:stats.count?Number((stats.logLossTotal/stats.count).toFixed(4)):null,
+    reliability:Object.fromEntries(Object.entries(stats.bins).map(([bin,value])=>[bin,{
+      samples:value.samples,
+      meanPredictedPct:Number((value.probabilityTotal/value.samples*100).toFixed(1)),
+      observedWinPct:Number((value.wins/value.samples*100).toFixed(1))
+    }]))
+  };
+}
+
+function runRiskRewardBacktest({
+  rows,holdoutStart,horizonBars,horizonMinutes,
+  stopPoints=15,targetPoints=30,probabilityThreshold=0.55
+}){
+  const training=[],trainingByRegime={};
+  let calibrationWindows=0,calibrationSignals=0,skippedCalibration=0;
+  const predictAt=index=>{
+    const current=rows[index];
+    return buildNiftyDirection({
+      niftyCandles:rows.slice(0,index+1),bankCandles:[],niftyQuote:null,
+      now:(current.t+FIVE_MIN)*1000
+    });
+  };
+  for(let i=700;i+horizonBars<holdoutStart;i+=horizonBars){
+    const current=rows[i],future=rows[i+horizonBars];
+    if(future.t-current.t!==horizonMinutes*60||istDate(future.t)!==istDate(current.t)){
+      skippedCalibration++;continue;
+    }
+    calibrationWindows++;
+    const prediction=predictAt(i);
+    const side=prediction.direction==="BULLISH"?1:prediction.direction==="BEARISH"?-1:0;
+    if(!side)continue;
+    calibrationSignals++;
+    const event=evaluateDirectionalPath({rows,startIndex:i,horizonBars,direction:side,stopPoints,targetPoints});
+    if(!event||!["WIN","LOSS"].includes(event.outcome))continue;
+    const regime=marketRegimeFromPrediction(prediction);
+    const sample={x:riskFeatures(prediction,side),y:event.outcome==="WIN"?1:0};
+    training.push(sample);
+    if(!trainingByRegime[regime])trainingByRegime[regime]=[];
+    trainingByRegime[regime].push(sample);
+  }
+
+  const globalModel=fitLogistic(training);
+  const regimeModels={};
+  for(const [regime,samples] of Object.entries(trainingByRegime)){
+    const fitted=fitLogistic(samples);
+    if(fitted)regimeModels[regime]=fitted;
+  }
+
+  const counters={
+    directionalModel:createEventCounter(),
+    legacyModel:createEventCounter(),
+    momentumBaseline:createEventCounter(),
+    regimeAwareLogisticFilter:createEventCounter()
+  };
+  const byRegime={};
+  const probabilityStats={count:0,brierTotal:0,logLossTotal:0,bins:{}};
+  const holdoutDays=new Set();
+  let holdoutWindows=0,skippedHoldout=0,probabilityAvailable=0;
+  const modelSources={};
+  function regimeBucket(regime){
+    if(!byRegime[regime])byRegime[regime]={
+      windows:0,directionalModel:createEventCounter(),legacyModel:createEventCounter(),
+      momentumBaseline:createEventCounter(),regimeAwareLogisticFilter:createEventCounter()
+    };
+    return byRegime[regime];
+  }
+  for(let i=Math.max(700,holdoutStart);i+horizonBars<rows.length;i+=horizonBars){
+    const current=rows[i],future=rows[i+horizonBars];
+    if(future.t-current.t!==horizonMinutes*60||istDate(future.t)!==istDate(current.t)){
+      skippedHoldout++;continue;
+    }
+    holdoutWindows++;
+    holdoutDays.add(istDate(current.t));
+    const prediction=predictAt(i),regime=marketRegimeFromPrediction(prediction);
+    const bucket=regimeBucket(regime);
+    bucket.windows++;
+    const side=prediction.direction==="BULLISH"?1:prediction.direction==="BEARISH"?-1:0;
+    const legacySide=prediction.legacyDirection==="BULLISH"?1:
+      prediction.legacyDirection==="BEARISH"?-1:0;
+    const previous=rows[i-horizonBars];
+    const momentumSide=previous&&current.t-previous.t===horizonMinutes*60&&
+      istDate(previous.t)===istDate(current.t)?
+      (current.c>previous.c?1:current.c<previous.c?-1:0):0;
+    const directionalEvent=side?evaluateDirectionalPath({rows,startIndex:i,horizonBars,direction:side,stopPoints,targetPoints}):null;
+    const legacyEvent=legacySide?evaluateDirectionalPath({rows,startIndex:i,horizonBars,direction:legacySide,stopPoints,targetPoints}):null;
+    const momentumEvent=momentumSide?evaluateDirectionalPath({rows,startIndex:i,horizonBars,direction:momentumSide,stopPoints,targetPoints}):null;
+    recordEvent(counters.directionalModel,directionalEvent);
+    recordEvent(counters.legacyModel,legacyEvent);
+    recordEvent(counters.momentumBaseline,momentumEvent);
+    recordEvent(bucket.directionalModel,directionalEvent);
+    recordEvent(bucket.legacyModel,legacyEvent);
+    recordEvent(bucket.momentumBaseline,momentumEvent);
+
+    let probability=null;
+    if(side&&globalModel){
+      const selectedModel=regimeModels[regime]||globalModel;
+      const modelSource=regimeModels[regime]?"REGIME_SPECIFIC":"GLOBAL_FALLBACK";
+      modelSources[regime]=modelSource;
+      probability=logisticProbability(selectedModel,riskFeatures(prediction,side));
+      if(probability!==null){
+        probabilityAvailable++;
+        const modelEvent=probability>=probabilityThreshold?
+          evaluateDirectionalPath({rows,startIndex:i,horizonBars,direction:side,stopPoints,targetPoints}):null;
+        recordEvent(counters.regimeAwareLogisticFilter,modelEvent);
+        recordEvent(bucket.regimeAwareLogisticFilter,modelEvent);
+        addProbabilityScore(probability,directionalEvent,probabilityStats);
+      }
+    }
+  }
+  const summarize=counter=>summarizeEventCounter(counter,holdoutWindows);
+  const regimeSummary={};
+  for(const [name,value] of Object.entries(byRegime)){
+    regimeSummary[name]={
+      windows:value.windows,
+      directionalModel:summarizeEventCounter(value.directionalModel,value.windows),
+      legacyModel:summarizeEventCounter(value.legacyModel,value.windows),
+      momentumBaseline:summarizeEventCounter(value.momentumBaseline,value.windows),
+      regimeAwareLogisticFilter:summarizeEventCounter(value.regimeAwareLogisticFilter,value.windows)
+    };
+  }
+  return {
+    horizonMinutes,stopPoints,targetPoints,
+    sample:{
+      calibrationWindows,calibrationSignals,calibrationResolvedTrainingSamples:training.length,
+      skippedCalibrationWindows:skippedCalibration,
+      holdoutWindows,holdoutTradingDays:holdoutDays.size,skippedHoldoutWindows:skippedHoldout,
+      probabilityEvaluations:probabilityAvailable
+    },
+    logisticModel:{
+      available:Boolean(globalModel),
+      status:globalModel?"CALIBRATED_ON_CALIBRATION_SPLIT":"INSUFFICIENT_TRAINING_SAMPLES",
+      minimumGlobalTrainingSamples:60,
+      globalTrainingSamples:training.length,
+      regimeTrainingSamples:Object.fromEntries(Object.entries(trainingByRegime).map(([k,v])=>[k,v.length])),
+      regimeModels:Object.fromEntries(Object.entries(regimeModels).map(([k,v])=>[k,{
+        trainingSamples:v.trainingSamples,dimensions:v.dimensions
+      }])),
+      regimeModelUsage:modelSources,
+      probabilityThresholdPct:Number((probabilityThreshold*100).toFixed(1)),
+      features:"Direction-signed multi-timeframe score, legacy score and trend/momentum group scores; first 70% only.",
+      regularization:0.035,iterations:500
+    },
+    results:{
+      directionalModel:summarize(counters.directionalModel),
+      legacyModel:summarize(counters.legacyModel),
+      momentumBaseline:summarize(counters.momentumBaseline),
+      regimeAwareLogisticFilter:summarize(counters.regimeAwareLogisticFilter)
+    },
+    marketRegimes:regimeSummary,
+    probabilityDiagnostics:summarizeProbabilityScore(probabilityStats),
+    method:{
+      entry:"Close of the prediction candle; only subsequent completed 5-minute candles are examined.",
+      targetAndStop:"Fixed +30 NIFTY points target and -15 NIFTY points stop, mirrored for bearish signals.",
+      sameCandle:"If target and stop both appear in one 5-minute candle, conservatively count stop first.",
+      timeout:"If neither level is hit within the forecast horizon, close at the final candle close and mark to market.",
+      training:"First 70% chronological calibration only; final 30% untouched holdout.",
+      windows:"Non-overlapping horizon windows, exact 15M/30M elapsed time and same NSE session only.",
+      costs:"Gross underlying-index points; brokerage, spread, slippage, taxes and option premium are not included.",
+      interpretation:"Target-before-stop percentage excludes timeouts but counts same-candle ambiguity as a failure. Net points include timeouts marked to market."
+    }
+  };
+}
+
 function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes }) {
   const selectionTimeframe = horizonMinutes === 15 ? "15M" : "30M";
   const calibrationAccumulator = createIndicatorAccumulator();
@@ -814,6 +1139,8 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
   const holdoutStart = Math.floor(rows.length * 0.7);
   const fifteen = runHorizonBacktest({ rows, holdoutStart, horizonBars: 3, horizonMinutes: 15 });
   const thirty = runHorizonBacktest({ rows, holdoutStart, horizonBars: 6, horizonMinutes: 30 });
+  const riskRewardFifteen = runRiskRewardBacktest({ rows, holdoutStart, horizonBars: 3, horizonMinutes: 15 });
+  const riskRewardThirty = runRiskRewardBacktest({ rows, holdoutStart, horizonBars: 6, horizonMinutes: 30 });
   const bankRows = normalizeCandles(bankCandles, Infinity);
   return {
     status: "BLIND_HOLDOUT_COMPLETE",
@@ -852,6 +1179,11 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
     horizonAnalysis: {
       "15M": fifteen,
       "30M": thirty
+    },
+    riskRewardAnalysis: {
+      target: "15-point underlying-index stop / 30-point target event test",
+      "15M": riskRewardFifteen,
+      "30M": riskRewardThirty
     },
     marketRegimes: {
       "15M": fifteen.marketRegimes,
