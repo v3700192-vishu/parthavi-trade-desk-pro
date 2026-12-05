@@ -157,7 +157,7 @@ test("NIFTY barrier evaluation distinguishes target-first, stop-first, ambiguous
   });
   assert.equal(noHit.outcome, "NO_HIT");
   const bearishTarget = evaluateNiftyBarrier({
-    rows: [make(0, 101, 99), make(1, 110, 90), make(2, 70, 100), make(3, 90, 100)],
+    rows: [make(0, 101, 99), make(1, 110, 90), make(2, 100, 69), make(3, 100, 90)],
     startIndex: 0, direction: -1, horizonBars: 3
   });
   assert.equal(bearishTarget.outcome, "TARGET_FIRST");
