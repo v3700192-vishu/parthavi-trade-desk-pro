@@ -32,17 +32,18 @@ test("aggregates only complete aligned 15m candles",()=>{
 
 test("uses last completed candle direction when quote is stale and labels it non-live",()=>{
   const rows=candles();
-  const last=rows.at(-1)[0];
+  const validRows=normalizeCandles(rows,Infinity);
+  const last=validRows.at(-1).t;
   const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last-1000,lp:26000},now:(last+300)*1000});
   assert.equal(result.status,"LAST_CLOSED_DATA");
-  assert.equal(result.lastClosedPrice,rows.at(-1)[4]);
+  assert.equal(result.lastClosedPrice,validRows.at(-1).c);
   assert.equal(result.quoteFresh,false);
   assert.ok(result.reasons.includes("NIFTY_QUOTE_MISSING_OR_STALE"));
 });
 
 test("requires completed multi-timeframe history and fresh quote",()=>{
   const rows=candles(1000,1);
-  const last=rows.at(-1)[0];
+  const last=normalizeCandles(rows,Infinity).at(-1).t;
   const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last+300,lp:27000},now:(last+300)*1000});
   assert.ok(["BULLISH","BEARISH","MIXED"].includes(result.direction));
   assert.equal(result.status,"VERIFIED_FYERS_DATA");
@@ -51,9 +52,9 @@ test("requires completed multi-timeframe history and fresh quote",()=>{
 
 test("rejects weekend and out-of-session candles",()=>{
   const mondayOpen=Date.parse("2026-12-07T03:45:00Z")/1000;
-  const mondayLast=Date.parse("2026-12-07T10:55:00Z")/1000;
+  const mondayLast=Date.parse("2026-12-07T09:55:00Z")/1000;
   const mondayBefore=Date.parse("2026-12-07T03:40:00Z")/1000;
-  const mondayAfter=Date.parse("2026-12-07T11:00:00Z")/1000;
+  const mondayAfter=Date.parse("2026-12-07T10:00:00Z")/1000;
   const saturday=Date.parse("2026-12-05T03:45:00Z")/1000;
   const row=t=>[t,100,102,99,101,10];
   const result=normalizeCandles([
