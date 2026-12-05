@@ -592,10 +592,146 @@ function summarizeForecast(counter, windows) {
   };
 }
 
+
+export function evaluateNiftyBarrier({ rows, startIndex, direction, horizonBars = 3, targetPoints = 30, stopPoints = 15 } = {}) {
+  if (!Array.isArray(rows) || !Number.isInteger(startIndex) || startIndex < 0 || startIndex >= rows.length ||
+      ![1, -1].includes(direction) || !Number.isInteger(horizonBars) || horizonBars < 1 ||
+      !Number.isFinite(targetPoints) || targetPoints <= 0 || !Number.isFinite(stopPoints) || stopPoints <= 0) {
+    return { outcome: "INCOMPLETE", mfePoints: null, maePoints: null };
+  }
+  const entry = Number(rows[startIndex]?.c);
+  if (!Number.isFinite(entry) || startIndex + horizonBars >= rows.length) return { outcome: "INCOMPLETE", mfePoints: null, maePoints: null };
+  const target = direction > 0 ? entry + targetPoints : entry - targetPoints;
+  const stop = direction > 0 ? entry - stopPoints : entry + stopPoints;
+  let maxFavorable = 0, maxAdverse = 0;
+  for (let offset = 1; offset <= horizonBars; offset++) {
+    const prior = rows[startIndex + offset - 1], bar = rows[startIndex + offset];
+    if (!bar || Number(bar.t) - Number(prior.t) !== FIVE_MIN || istDate(Number(bar.t)) !== istDate(Number(prior.t)) ||
+        ![Number(bar.h), Number(bar.l)].every(Number.isFinite)) {
+      return { outcome: "INCOMPLETE", mfePoints: null, maePoints: null };
+    }
+    const high = Number(bar.h), low = Number(bar.l);
+    maxFavorable = Math.max(maxFavorable, direction > 0 ? high - entry : entry - low, 0);
+    maxAdverse = Math.max(maxAdverse, direction > 0 ? entry - low : high - entry, 0);
+    const targetTouched = direction > 0 ? high >= target : low <= target;
+    const stopTouched = direction > 0 ? low <= stop : high >= stop;
+    const excursion = { mfePoints: Number(maxFavorable.toFixed(2)), maePoints: Number(maxAdverse.toFixed(2)) };
+    if (targetTouched && stopTouched) return { outcome: "AMBIGUOUS", ...excursion, outcomeBar: offset };
+    if (targetTouched) return { outcome: "TARGET_FIRST", ...excursion, outcomeBar: offset };
+    if (stopTouched) return { outcome: "STOP_FIRST", ...excursion, outcomeBar: offset };
+  }
+  return { outcome: "NO_HIT", mfePoints: Number(maxFavorable.toFixed(2)), maePoints: Number(maxAdverse.toFixed(2)) };
+}
+
+function createBarrierCounter() {
+  return { signals: 0, targetFirst: 0, stopFirst: 0, ambiguous: 0, noHit: 0, incomplete: 0, sumMfe: 0, sumMae: 0, excursionSamples: 0 };
+}
+function recordBarrier(counter, rows, index, direction, horizonBars) {
+  if (!direction) return;
+  const result = evaluateNiftyBarrier({ rows, startIndex: index, direction, horizonBars });
+  if (result.outcome === "INCOMPLETE") { counter.incomplete++; return; }
+  counter.signals++;
+  if (result.outcome === "TARGET_FIRST") counter.targetFirst++;
+  else if (result.outcome === "STOP_FIRST") counter.stopFirst++;
+  else if (result.outcome === "AMBIGUOUS") counter.ambiguous++;
+  else counter.noHit++;
+  if (Number.isFinite(result.mfePoints) && Number.isFinite(result.maePoints)) {
+    counter.sumMfe += result.mfePoints; counter.sumMae += result.maePoints; counter.excursionSamples++;
+  }
+}
+function summarizeBarrier(counter) {
+  const n = counter.signals;
+  return {
+    rule: "NIFTY spot reference: +30 points target / -15 points adverse stop for bullish; reversed for bearish; first touch within the next horizon",
+    signals: n, targetFirst: counter.targetFirst, stopFirst: counter.stopFirst,
+    ambiguousSameCandle: counter.ambiguous, noTargetOrStop: counter.noHit, incompleteExcluded: counter.incomplete,
+    targetBeforeStopPct: n ? Number((counter.targetFirst / n * 100).toFixed(1)) : null,
+    stopBeforeTargetPct: n ? Number((counter.stopFirst / n * 100).toFixed(1)) : null,
+    ambiguousPct: n ? Number((counter.ambiguous / n * 100).toFixed(1)) : null,
+    noHitPct: n ? Number((counter.noHit / n * 100).toFixed(1)) : null,
+    resolvedOnlyTargetPct: counter.targetFirst + counter.stopFirst
+      ? Number((counter.targetFirst / (counter.targetFirst + counter.stopFirst) * 100).toFixed(1)) : null,
+    targetBeforeStop95CI: wilsonInterval(counter.targetFirst, n),
+    averageMFEPoints: counter.excursionSamples ? Number((counter.sumMfe / counter.excursionSamples).toFixed(2)) : null,
+    averageMAEPoints: counter.excursionSamples ? Number((counter.sumMae / counter.excursionSamples).toFixed(2)) : null
+  };
+}
+function predictionFeatures(prediction, timeframe) {
+  const f = prediction?.frames?.[timeframe];
+  if (!f) return null;
+  const close = Number(f.close), volumeRatio = Number(f.volumeRatio);
+  const features = [
+    Number(f.score), Number(f.legacyScore),
+    Number.isFinite(Number(f.rsi)) ? (Number(f.rsi) - 50) / 50 : 0,
+    Number.isFinite(Number(f.rocPct)) ? Math.max(-1, Math.min(1, Number(f.rocPct))) : 0,
+    Number.isFinite(Number(f.macdHistogram)) && close > 0 ? Math.max(-1, Math.min(1, Number(f.macdHistogram) / close * 100)) : 0,
+    Number.isFinite(volumeRatio) && volumeRatio > 0 ? Math.max(-3, Math.min(3, Math.log(volumeRatio))) : 0
+  ];
+  return features.every(Number.isFinite) ? features : null;
+}
+function logistic(value) { return 1 / (1 + Math.exp(-Math.max(-25, Math.min(25, value)))); }
+function fitLogisticRegression(examples) {
+  if (!Array.isArray(examples) || examples.length < 80) return null;
+  const dimension = examples[0]?.features?.length || 0;
+  if (!dimension || examples.some(x => !Array.isArray(x.features) || x.features.length !== dimension)) return null;
+  const positive = examples.reduce((sum, x) => sum + (x.label === 1 ? 1 : 0), 0), negative = examples.length - positive;
+  if (!positive || !negative) return null;
+  const means = Array.from({ length: dimension }, (_, j) => examples.reduce((sum, x) => sum + x.features[j], 0) / examples.length);
+  const scales = means.map((m, j) => Math.sqrt(examples.reduce((sum, x) => sum + (x.features[j] - m) ** 2, 0) / examples.length) || 1);
+  const normalized = examples.map(x => x.features.map((v, j) => Math.max(-5, Math.min(5, (v - means[j]) / scales[j]))));
+  const weights = Array(dimension).fill(0);
+  let bias = Math.log((positive + 0.5) / (negative + 0.5));
+  for (let epoch = 0; epoch < 700; epoch++) {
+    const gradients = Array(dimension).fill(0); let biasGradient = 0;
+    for (let i = 0; i < normalized.length; i++) {
+      let z = bias; for (let j = 0; j < dimension; j++) z += weights[j] * normalized[i][j];
+      const error = logistic(z) - examples[i].label; biasGradient += error;
+      for (let j = 0; j < dimension; j++) gradients[j] += error * normalized[i][j];
+    }
+    bias -= 0.12 * biasGradient / normalized.length;
+    for (let j = 0; j < dimension; j++) weights[j] -= 0.12 * (gradients[j] / normalized.length + 0.02 * weights[j]);
+  }
+  return { means, scales, weights, bias, trainingWindows: examples.length };
+}
+function logisticProbability(model, features) {
+  if (!model || !features || features.length !== model.weights.length) return null;
+  let z = model.bias;
+  for (let j = 0; j < features.length; j++) z += model.weights[j] * Math.max(-5, Math.min(5, (features[j] - model.means[j]) / model.scales[j]));
+  return logistic(z);
+}
+function createProbabilityMetrics() {
+  return { samples: 0, brierSum: 0, logLossSum: 0, probabilitySum: 0, observedUp: 0,
+    bins: Array.from({ length: 5 }, (_, i) => ({ range: `${i * 20}-${(i + 1) * 20}%`, samples: 0, probabilitySum: 0, observedUp: 0 })) };
+}
+function recordProbabilityMetrics(m, probability, actual) {
+  if (!Number.isFinite(probability)) return;
+  const label = actual > 0 ? 1 : 0, p = Math.max(0.000001, Math.min(0.999999, probability));
+  m.samples++; m.brierSum += (p - label) ** 2;
+  m.logLossSum += -(label * Math.log(p) + (1 - label) * Math.log(1 - p));
+  m.probabilitySum += p; m.observedUp += label;
+  const bin = m.bins[Math.min(4, Math.floor(p * 5))];
+  bin.samples++; bin.probabilitySum += p; bin.observedUp += label;
+}
+function summarizeProbabilityMetrics(m) {
+  const n = m.samples;
+  return {
+    samples: n, brierScore: n ? Number((m.brierSum / n).toFixed(4)) : null,
+    logLoss: n ? Number((m.logLossSum / n).toFixed(4)) : null,
+    meanPredictedUpPct: n ? Number((m.probabilitySum / n * 100).toFixed(1)) : null,
+    observedUpPct: n ? Number((m.observedUp / n * 100).toFixed(1)) : null,
+    reliabilityBins: m.bins.map(b => ({
+      range: b.range, samples: b.samples,
+      meanPredictedUpPct: b.samples ? Number((b.probabilitySum / b.samples * 100).toFixed(1)) : null,
+      observedUpPct: b.samples ? Number((b.observedUp / b.samples * 100).toFixed(1)) : null
+    }))
+  };
+}
+
 function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes }) {
   const selectionTimeframe = horizonMinutes === 15 ? "15M" : "30M";
   const calibrationAccumulator = createIndicatorAccumulator();
   const holdoutAccumulator = createIndicatorAccumulator();
+  const logisticTrainingExamples = [];
   const calibrationWindowsByRegime = {};
   const holdoutByRegime = {};
   let calibrationWindows = 0;
@@ -639,6 +775,8 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
     const actual = target.c > current.c ? 1 : target.c < current.c ? -1 : 0;
     if (!actual) continue;
     const prediction = predictAt(i);
+    const features = predictionFeatures(prediction, selectionTimeframe);
+    if (features) logisticTrainingExamples.push({ features, label: actual > 0 ? 1 : 0 });
     calibrationWindows++;
     recordIndicatorWindow(calibrationAccumulator, prediction, actual);
     const regime = marketRegimeFromPrediction(prediction);
@@ -669,6 +807,12 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
     if (selectedIndicators.length === 5) break;
   }
 
+  const logisticModel = fitLogisticRegression(logisticTrainingExamples);
+  const logisticCounter = createForecastCounter();
+  const logisticBarrierCounter = createBarrierCounter();
+  const probabilityMetrics = createProbabilityMetrics();
+  const barrierCounters = { model: createBarrierCounter(), legacyModel: createBarrierCounter(), momentumBaseline: createBarrierCounter(), selectedEnsemble: createBarrierCounter() };
+  const holdoutBarrierByRegime = {};
   const modelCounter = createForecastCounter();
   const legacyCounter = createForecastCounter();
   const momentumCounter = createForecastCounter();
@@ -721,10 +865,29 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
         : active >= 3 && ensembleScore <= -0.30 ? -1 : 0;
     }
 
+    const logisticFeatures = predictionFeatures(prediction, selectionTimeframe);
+    const logisticUpProbability = logisticProbability(logisticModel, logisticFeatures);
+    const logisticPredicted = logisticUpProbability === null ? 0
+      : logisticUpProbability >= 0.55 ? 1 : logisticUpProbability <= 0.45 ? -1 : 0;
+    if (logisticUpProbability !== null) recordProbabilityMetrics(probabilityMetrics, logisticUpProbability, actual);
+
     recordForecast(modelCounter, predicted, actual);
     recordForecast(legacyCounter, legacyPredicted, actual);
     recordForecast(momentumCounter, baselinePredicted, actual);
     recordForecast(selectedCounter, selectedPredicted, actual);
+    recordForecast(logisticCounter, logisticPredicted, actual);
+
+    const barrierSignals = { model: predicted, legacyModel: legacyPredicted, momentumBaseline: baselinePredicted, selectedEnsemble: selectedPredicted, logisticRegression: logisticPredicted };
+    const currentRegime = marketRegimeFromPrediction(prediction);
+    if (!holdoutBarrierByRegime[currentRegime]) holdoutBarrierByRegime[currentRegime] = {
+      model: createBarrierCounter(), legacyModel: createBarrierCounter(), momentumBaseline: createBarrierCounter(),
+      selectedEnsemble: createBarrierCounter(), logisticRegression: createBarrierCounter()
+    };
+    for (const [name, direction] of Object.entries(barrierSignals)) {
+      if (!direction) continue;
+      recordBarrier(name === "logisticRegression" ? logisticBarrierCounter : barrierCounters[name], rows, i, direction, horizonBars);
+      recordBarrier(holdoutBarrierByRegime[currentRegime][name], rows, i, direction, horizonBars);
+    }
     if (predicted > 0) {
       bullish.signals++;
       if (predicted === actual) bullish.hits++;
@@ -761,6 +924,21 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
     bearish: { signals: selectedBearish.signals, hits: selectedBearish.hits,
       accuracyPct: selectedBearish.signals ? Number((selectedBearish.hits / selectedBearish.signals * 100).toFixed(1)) : null },
     rule: "Candidates require at least 30 calibration signals and a calibration 95% Wilson lower bound above 50%; at most two candidates per indicator family; at least three active votes and a weighted vote of >= 0.30 or <= -0.30. Research only."
+  };
+
+  const barrierAnalysis = Object.fromEntries(Object.entries(barrierCounters).map(([name, counter]) => [name, summarizeBarrier(counter)]));
+  barrierAnalysis.logisticRegression = summarizeBarrier(logisticBarrierCounter);
+  const barrierRegimes = Object.fromEntries(Object.entries(holdoutBarrierByRegime).map(([regime, values]) => [
+    regime, Object.fromEntries(Object.entries(values).map(([name, counter]) => [name, summarizeBarrier(counter)]))
+  ]));
+  const logisticRegression = {
+    available: Boolean(logisticModel), model: "L2-regularized logistic regression baseline",
+    trainingWindows: logisticModel?.trainingWindows ?? 0,
+    thresholds: { bullishAtOrAbove: 0.55, bearishAtOrBelow: 0.45, otherwise: "WAIT" },
+    direction: summarizeForecast(logisticCounter, holdoutWindows),
+    probabilityCalibration: summarizeProbabilityMetrics(probabilityMetrics),
+    barrier: barrierAnalysis.logisticRegression,
+    note: "Fit only on the chronological calibration segment; probability quality is assessed on the untouched holdout. Research only; not a production signal."
   };
 
   const regimeSummary = {};
@@ -804,7 +982,10 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
       selectedEnsemble
     },
     marketRegimes: regimeSummary,
-    caveat: "Exploratory historical close-to-close direction only. No conclusion about intrabar stop/target, transaction costs or profitability."
+    barrierAnalysis: { targetPoints: 30, stopPoints: 15, horizonMinutes, signals: barrierAnalysis, byMarketRegime: barrierRegimes,
+      method: "Only subsequent completed 5-minute bars are checked. First target/stop touch determines outcome; both touched in the same candle are AMBIGUOUS and no hit within the horizon is NO_HIT." },
+    logisticRegression,
+    caveat: "Historical research only. Close-to-close direction and 15/30-minute 30-point-target/15-point-stop spot-index barrier tests are separate metrics. Charges, slippage, option premium, execution queue and tradable P&L are not modelled. Same-candle target/stop is ambiguous. No live weights are changed."
   };
 }
 
@@ -819,7 +1000,7 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
     status: "BLIND_HOLDOUT_COMPLETE",
     instrument: "NIFTY",
     dataSource: "PROVIDER_HISTORICAL_5M",
-    evaluation: "15-minute and 30-minute close-to-close direction; not intrabar SL/target hit-rate",
+    evaluation: "15M/30M close-to-close direction plus separate forward 15M/30M NIFTY spot barrier test (30-point target / 15-point adverse stop)",
     method: {
       split: "Chronological first 70% calibration / final 30% blind holdout",
       horizons: [15, 30],
@@ -827,7 +1008,10 @@ export function backtestNiftyDirection({niftyCandles,bankCandles=[]}) {
       sessionRule: "Each outcome must be exactly 3 or 6 five-minute bars later in the same NSE session",
       quoteHandling: "No synthetic live quote; historical candles only",
       marketRegime: "30M ADX: TRENDING >=25, RANGING <20, otherwise TRANSITION",
-      selection: "Indicators selected only from calibration data; candidate sets frozen before the blind holdout"
+      selection: "Indicators selected only from calibration data; candidate sets frozen before the blind holdout",
+      barrierTest: "For each non-neutral direction, test the next 3 or 6 completed 5-minute candles for +30/-15 NIFTY index points; ambiguous same-candle touches are counted as non-wins",
+      logisticBaseline: "L2-regularized logistic regression trained only on calibration windows; 55/45 directional thresholds; Brier score and log loss on blind holdout",
+      regimes: "Barrier outcomes are separated by TRENDING / RANGING / TRANSITION regime"
     },
     sample: {
       sourceBars: rows.length,
