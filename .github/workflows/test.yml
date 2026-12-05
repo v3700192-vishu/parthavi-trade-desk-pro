@@ -22,4 +22,4 @@ jobs:
       - name: Install dependencies
         run: npm install --no-audit --no-fund
       - name: Run safety and freshness tests
-        run: npm test
+        run: npm run check && npm test
