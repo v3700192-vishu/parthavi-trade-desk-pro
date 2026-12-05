@@ -131,6 +131,16 @@ test("blind holdout only scores exact same-session 15-minute outcomes",()=>{
   assert.equal(report.riskRewardAnalysis["15M"].targetPoints,30);
   assert.equal(report.riskRewardAnalysis["30M"].horizonMinutes,30);
   assert.ok(report.riskRewardAnalysis["15M"].results.directionalModel.signals>=0);
+  for (const horizon of ["15M","30M"]) {
+    const item=report.horizonAnalysis[horizon];
+    assert.ok(item.regimeEnsemble);
+    assert.ok(item.regimeEnsemble.selectedByRegime);
+    assert.ok(item.barrierAnalysis);
+    assert.equal(item.barrierAnalysis.targetPoints,30);
+    assert.equal(item.barrierAnalysis.stopPoints,15);
+    assert.ok(item.barrierAnalysis.byStrategy.regimeEnsemble);
+    assert.ok(item.barrierAnalysis.byStrategy.model.signals>=0);
+  }
   assert.ok(["CALIBRATED_ON_CALIBRATION_SPLIT","INSUFFICIENT_TRAINING_SAMPLES"].includes(report.riskRewardAnalysis["15M"].logisticModel.status));
   assert.equal(report.indicatorSet.count,39);
   assert.equal(report.indicatorSet.coreCount,30);
