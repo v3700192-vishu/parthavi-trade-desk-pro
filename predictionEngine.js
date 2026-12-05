@@ -999,7 +999,6 @@ function createTopDownResult() {
   };
 }
 function summarizeTopDown(value) {
-  const direction = summarizeForecast(value.direction, value.windows);
   const barrier = summarizeBarrier(value.barrier);
   const conservativeGrossPoints = value.barrier.targetFirst * 30
     - (value.barrier.stopFirst + value.barrier.ambiguous) * 15;
