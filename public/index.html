@@ -90,6 +90,8 @@ body{padding:0!important;color:#fff8f4!important;background:radial-gradient(2px 
 .bt-foot{margin-top:10px;color:#bfaeb5;font-size:9px;line-height:1.55}
 @media(max-width:600px){.backtest-panel{padding:16px}.backtest-head h2{font-size:20px}.test-tag{font-size:7px;padding:6px 7px}}
 
+.rule-note{margin:11px 0 0;padding:11px 13px;border:1px solid rgba(255,213,46,.24);border-radius:11px;background:rgba(8,2,5,.3);color:#ffe9a2;font-size:9px;line-height:1.55;font-weight:900;letter-spacing:.07em;text-align:center}
+@media(max-width:600px){.rule-note{font-size:8px;padding:10px}}
 </style>
 </head>
 <body>
@@ -340,17 +342,18 @@ AAZlTIhgAA==
  </div>
 </header>
 <main class="wrap">
-<div class="pagehead"><div><div class="eyebrow">PARTHAVI MARKET INTELLIGENCE</div><h1>NIFTY Direction Monitor</h1><p>Multi-timeframe bias with verified FYERS data and last-closed candle view</p></div><div class="tag">NO ORDER EXECUTION</div></div>
+<div class="pagehead"><div><div class="eyebrow">PARTHAVI MARKET INTELLIGENCE</div><h1>NIFTY Direction Monitor</h1><p>30M bias → 15M setup → 5M entry; all three must align or WAIT</p></div><div class="tag">NO ORDER EXECUTION</div></div>
 
 <section class="card">
-<div class="center"><div class="label">NIFTY 50 · MARKET DIRECTION</div><div id="direction" class="direction mix">MIXED</div><div id="reason" class="reason">Connect FYERS to calculate the current NIFTY direction.</div><div id="status" class="status">Waiting for verified market data</div><div id="lastUpdated" class="last-updated">LAST PREDICTION REFRESH · WAITING</div><div id="lastClosedLine" class="lastclosed"></div></div>
+<div class="center"><div class="label">NIFTY 50 · MARKET DIRECTION</div><div id="direction" class="direction mix">WAIT</div><div id="reason" class="reason">Connect FYERS to calculate the current NIFTY direction.</div><div id="status" class="status">Waiting for verified market data</div><div id="lastUpdated" class="last-updated">LAST PREDICTION REFRESH · WAITING</div><div id="lastClosedLine" class="lastclosed"></div></div>
 <div class="actions"><a class="connect-link" id="connect" href="https://parthavi-nifty-direction-ai.onrender.com/api/fyers/connect" target="_self">CONNECT FYERS</a><button class="secondary" id="refresh" type="button">REFRESH</button></div>
 <div class="grid">
-<div class="frame"><small>5 MIN</small><b id="f5">—</b></div>
-<div class="frame"><small>15 MIN</small><b id="f15">—</b></div>
-<div class="frame"><small>30 MIN</small><b id="f30">—</b></div>
-<div class="frame"><small>1 HOUR</small><b id="f60">—</b></div>
+<div class="frame"><small>5M ENTRY</small><b id="f5">—</b></div>
+<div class="frame"><small>15M SETUP</small><b id="f15">—</b></div>
+<div class="frame"><small>30M BIAS</small><b id="f30">—</b></div>
+<div class="frame"><small>1H CONTEXT</small><b id="f60">—</b></div>
 </div>
+<div class="rule-note">ACTIVE RULE · 30M BIAS → 15M SETUP → 5M ENTRY · ALL THREE MUST AGREE, OTHERWISE WAIT · 1H IS CONTEXT ONLY</div>
 <div class="meta">
 <div><span id="priceLabel">NIFTY LAST CLOSE</span><strong id="price">—</strong><small id="priceTime" class="meta-time">Waiting for last valid candle</small></div>
 <div><span id="bankLabel">BANK NIFTY LAST QUOTE</span><strong id="bank">—</strong><small id="bankTime" class="meta-time">Waiting for quote</small></div>
@@ -359,7 +362,7 @@ AAZlTIhgAA==
 </section>
 <section class="backtest-panel" aria-labelledby="backtestTitle">
  <div class="backtest-head">
-  <div><div class="backtest-kicker">HISTORICAL VALIDATION</div><h2 id="backtestTitle">NIFTY Blind Test</h2><p>Chronological 70/30 holdout · 15-minute direction · completed 5-minute candles</p></div>
+  <div><div class="backtest-kicker">HISTORICAL VALIDATION</div><h2 id="backtestTitle">NIFTY Blind Test</h2><p>Strict 30M / 15M / 5M alignment · 15M and 30M holdout windows · completed 5-minute candles</p></div>
   <span class="test-tag">NO LIVE ORDERS</span>
  </div>
  <button id="runBacktest" class="run-test-button" type="button">RUN HISTORICAL BLIND TEST</button>
@@ -383,7 +386,7 @@ AAZlTIhgAA==
 </main>
 <script>
 const $=id=>document.getElementById(id);
-function frameLabel(x){if(!x)return "—";return x.score>0.15?"BULLISH":x.score< -0.15?"BEARISH":"MIXED";}
+function frameLabel(x){if(!x)return "—";return x.score>0.15?"BULLISH":x.score< -0.15?"BEARISH":"NEUTRAL";}
 function quoteDate(value){
  if(value===null||value===undefined||value==="")return null;
  let raw=value;
@@ -419,7 +422,7 @@ function showLastRefresh(){
  $("lastUpdated").textContent="LAST PREDICTION REFRESH · "+formatRefreshTime(Date.now());
 }
 function render(data){
- const p=data.prediction;const d=p.direction||"MIXED";
+ const p=data.prediction;const d=p.direction==="BULLISH"||p.direction==="BEARISH"?p.direction:"WAIT";
  const live=!!(p.quoteFresh&&data.market?.sessionLikely);
  $("direction").textContent=d;$("direction").className="direction "+(d==="BULLISH"?"bull":d==="BEARISH"?"bear":"mix");
  $("reason").textContent=p.note||"";
@@ -460,7 +463,7 @@ async function refresh(){
   render(data);
   showLastRefresh();
  }catch(e){
-  $("direction").textContent="MIXED";$("direction").className="direction mix";
+  $("direction").textContent="WAIT";$("direction").className="direction mix";
   $("reason").textContent="Live prediction unavailable until verified FYERS data is ready.";
   $("status").textContent=e.message;$("status").className="status error";
   const s=await fetch("/api/status",{cache:"no-store"}).then(x=>x.json()).catch(()=>({}));

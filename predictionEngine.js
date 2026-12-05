@@ -423,6 +423,14 @@ function metrics(candles){
 
 function sign(n) { return n>0.15?1:n< -0.15?-1:0; }
 
+export function strictAlignmentDirection(frames, key="score", highVolatility=false) {
+  const side30=sign(Number(frames?.["30M"]?.[key]));
+  const side15=sign(Number(frames?.["15M"]?.[key]));
+  const side5=sign(Number(frames?.["5M"]?.[key]));
+  if(highVolatility||side30===0||side15!==side30||side5!==side30)return "WAIT";
+  return side30===1?"BULLISH":"BEARISH";
+}
+
 export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, bankQuote=null, vixQuote=null, now=Date.now()}) {
   const nowSeconds=now/1000;
   const n5=normalizeCandles(niftyCandles,nowSeconds);
@@ -441,29 +449,18 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
   const bankFresh=bankTime>0&&bankTime<=nowSeconds+5&&nowSeconds-bankTime<=90;
   const vix=Number(vixQuote?.lp),vixChp=Number(vixQuote?.chp);
   const weights={"5M":0.15,"15M":0.25,"30M":0.35,"1H":0.25};
-  let score=0,legacyScore=0,direction="MIXED",legacyDirection="MIXED",status="WAIT_DATA";
+  let score=0,legacyScore=0,direction="WAIT",legacyDirection="WAIT",status="WAIT_DATA";
   const reasons=[];
   if(enough){
     score=Object.entries(weights).reduce((sum,[k,w])=>sum+frames[k].score*w,0);
     legacyScore=Object.entries(weights).reduce((sum,[k,w])=>sum+frames[k].legacyScore*w,0);
     const highVol=(Number.isFinite(vix)&&vix>=25)||(Number.isFinite(vixChp)&&vixChp>=10);
-    const decide=key=>{
-      const s15=sign(frames["15M"][key]),s30=sign(frames["30M"][key]),s5=sign(frames["5M"][key]),s60=sign(frames["1H"][key]);
-      const higherAligned=s15!==0&&s15===s30;
-      const entryAligned=s5===0||s5===s30;
-      const hourlyConflict=s60!==0&&s60!==s30;
-      if(higherAligned&&entryAligned&&!highVol&&!hourlyConflict&&
-        Object.entries(weights).reduce((sum,[k,w])=>sum+frames[k][key]*w,0)>=0.55)return "BULLISH";
-      if(higherAligned&&entryAligned&&!highVol&&!hourlyConflict&&
-        Object.entries(weights).reduce((sum,[k,w])=>sum+frames[k][key]*w,0)<=-0.55)return "BEARISH";
-      return "MIXED";
-    };
+    const decide=key=>strictAlignmentDirection(frames,key,highVol);
     direction=decide("score");
     legacyDirection=decide("legacyScore");
-    const s15=sign(frames["15M"].score),s30=sign(frames["30M"].score),s5=sign(frames["5M"].score),s60=sign(frames["1H"].score);
-    if(!(s15!==0&&s15===s30))reasons.push("15M_AND_30M_NOT_ALIGNED");
-    if(!(s5===0||s5===s30))reasons.push("5M_ENTRY_CONFLICTS_WITH_MAIN_BIAS");
-    if(s60!==0&&s60!==s30)reasons.push("1H_BIAS_CONFLICTS");
+    const s15=sign(frames["15M"].score),s30=sign(frames["30M"].score),s5=sign(frames["5M"].score);
+    if(!(s30!==0&&s15===s30))reasons.push("30M_BIAS_AND_15M_SETUP_NOT_ALIGNED");
+    if(!(s30!==0&&s5===s30))reasons.push("30M_BIAS_AND_5M_ENTRY_NOT_ALIGNED");
     if(highVol)reasons.push("HIGH_VOLATILITY_FILTER");
     status=quoteFresh?"VERIFIED_FYERS_DATA":"LAST_CLOSED_DATA";
     if(!quoteFresh)reasons.push("NIFTY_QUOTE_MISSING_OR_STALE","USING_LAST_COMPLETED_CANDLES");
@@ -484,7 +481,7 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
     indicators:frames["5M"]?.indicators||[],indicatorCount:frames["5M"]?.indicatorCount||0,
     advancedIndicators:frames["5M"]?.advancedIndicators||[],advancedIndicatorCount:frames["5M"]?.advancedIndicatorCount||0,
     bankRelativeStrength15mPct:bankRelative,indiaVix:Number.isFinite(vix)?vix:null,reasons,
-    note:direction==="MIXED"?"Timeframes or data are not sufficiently aligned.":"Directional bias only; not an order or guaranteed outcome."
+    note:direction==="WAIT"?(reasons.includes("HIGH_VOLATILITY_FILTER")?"WAIT · high-volatility filter active.":"WAIT · 30M bias, 15M setup and 5M entry must all align."):"30M bias, 15M setup and 5M entry aligned. Directional bias only; not an order or guaranteed outcome."
   };
 }
 

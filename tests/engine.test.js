@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aggregateCandles, normalizeCandles, buildNiftyDirection, backtestNiftyDirection, evaluateDirectionalPath } from "../predictionEngine.js";
+import { aggregateCandles, normalizeCandles, buildNiftyDirection, backtestNiftyDirection, evaluateDirectionalPath, strictAlignmentDirection } from "../predictionEngine.js";
 
 function candles(count=1000,trend=1) {
   const out=[];
@@ -17,6 +17,28 @@ function candles(count=1000,trend=1) {
   return out;
 }
 
+
+test("strict direction requires 30M bias, 15M setup and 5M entry to agree; 1H is context only",()=>{
+  const frames={
+    "5M":{score:0.8,legacyScore:0.8},
+    "15M":{score:0.5,legacyScore:0.5},
+    "30M":{score:0.7,legacyScore:0.7},
+    "1H":{score:-0.9,legacyScore:-0.9}
+  };
+  assert.equal(strictAlignmentDirection(frames),"BULLISH");
+  frames["5M"].score=0;
+  assert.equal(strictAlignmentDirection(frames),"WAIT");
+  frames["5M"].score=-0.7;
+  assert.equal(strictAlignmentDirection(frames),"WAIT");
+  frames["5M"].score=0.7;
+  frames["15M"].score=-0.5;
+  assert.equal(strictAlignmentDirection(frames),"WAIT");
+  frames["30M"].score=-0.7;
+  frames["15M"].score=-0.5;
+  frames["5M"].score=-0.7;
+  assert.equal(strictAlignmentDirection(frames),"BEARISH");
+  assert.equal(strictAlignmentDirection(frames,"score",true),"WAIT");
+});
 
 test("risk-reward evaluator checks only future candles and treats same-candle dual hit as stop-first",()=>{
   const base=[
@@ -85,7 +107,7 @@ test("requires completed multi-timeframe history and fresh quote",()=>{
   const rows=candles(1000,1);
   const last=normalizeCandles(rows,Infinity).at(-1).t;
   const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last+300,lp:27000},now:(last+300)*1000});
-  assert.ok(["BULLISH","BEARISH","MIXED"].includes(result.direction));
+  assert.ok(["BULLISH","BEARISH","WAIT"].includes(result.direction));
   assert.equal(result.status,"VERIFIED_FYERS_DATA");
   assert.equal(result.indicatorCount,30);
   assert.equal(result.indicators.length,30);
@@ -95,7 +117,7 @@ test("requires completed multi-timeframe history and fresh quote",()=>{
   assert.equal(result.advancedIndicators.length,9);
   assert.ok(result.advancedIndicators.every(x=>x.name.startsWith("TV · ")));
   assert.ok(result.frames["30M"].advancedIndicators.length===9);
-  assert.ok(["BULLISH","BEARISH","MIXED"].includes(result.legacyDirection));
+  assert.ok(["BULLISH","BEARISH","WAIT"].includes(result.legacyDirection));
 });
 
 
