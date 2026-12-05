@@ -47,3 +47,17 @@ test("requires completed multi-timeframe history and fresh quote",()=>{
   assert.ok(["BULLISH","BEARISH","MIXED"].includes(result.direction));
   assert.equal(result.status,"VERIFIED_FYERS_DATA");
 });
+
+
+test("rejects weekend and out-of-session candles",()=>{
+  const mondayOpen=Date.parse("2026-12-07T03:45:00Z")/1000;
+  const mondayLast=Date.parse("2026-12-07T10:55:00Z")/1000;
+  const mondayBefore=Date.parse("2026-12-07T03:40:00Z")/1000;
+  const mondayAfter=Date.parse("2026-12-07T11:00:00Z")/1000;
+  const saturday=Date.parse("2026-12-05T03:45:00Z")/1000;
+  const row=t=>[t,100,102,99,101,10];
+  const result=normalizeCandles([
+    row(mondayBefore),row(mondayOpen),row(mondayLast),row(mondayAfter),row(saturday)
+  ],Infinity);
+  assert.deepEqual(result.map(x=>x.t),[mondayOpen,mondayLast]);
+});
