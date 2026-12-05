@@ -1121,9 +1121,6 @@ function runAnnualTopDownForwardValidation(rows) {
     const holdoutStart = firstRowAtOrAfterDate(rows, `${year}-01-01`);
     const holdoutEnd = firstRowAtOrAfterDate(rows, `${year + 1}-01-01`);
     if (holdoutStart < 700 || holdoutEnd - holdoutStart < 300) continue;
-    const fifteen = runTopDownAlignmentBacktest({
-      rows, holdoutStart, holdoutEnd, horizonBars: 3, horizonMinutes: 15
-    });
     const thirty = runTopDownAlignmentBacktest({
       rows, holdoutStart, holdoutEnd, horizonBars: 6, horizonMinutes: 30
     });
@@ -1131,7 +1128,6 @@ function runAnnualTopDownForwardValidation(rows) {
       year,
       testStart: istDate(rows[holdoutStart].t),
       testEnd: istDate(rows[Math.max(holdoutStart, holdoutEnd - 1)].t),
-      "15M": fifteen,
       "30M": thirty
     });
   }
