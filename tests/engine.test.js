@@ -47,6 +47,11 @@ test("requires completed multi-timeframe history and fresh quote",()=>{
   const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last+300,lp:27000},now:(last+300)*1000});
   assert.ok(["BULLISH","BEARISH","MIXED"].includes(result.direction));
   assert.equal(result.status,"VERIFIED_FYERS_DATA");
+  assert.equal(result.indicatorCount,30);
+  assert.equal(result.indicators.length,30);
+  assert.ok(result.indicatorCount===result.frames["5M"].indicatorCount);
+  assert.ok(result.frames["15M"].indicatorGroups.trend>=-1&&result.frames["15M"].indicatorGroups.trend<=1);
+  assert.ok(["BULLISH","BEARISH","MIXED"].includes(result.legacyDirection));
 });
 
 
@@ -73,6 +78,9 @@ test("blind holdout only scores exact same-session 15-minute outcomes",()=>{
   assert.ok(report.sample.eligibleWindows>0);
   assert.equal(report.sample.skippedNonContiguousWindows>=0,true);
   assert.ok(report.model.coveragePct>=0&&report.model.coveragePct<=100);
+  assert.equal(report.indicatorSet.count,30);
+  assert.ok(report.legacyModel);
+  assert.ok(report.legacyModel.coveragePct>=0&&report.legacyModel.coveragePct<=100);
   if(report.model.signals>0){
     assert.equal(report.model.accuracyPct,Number((report.model.hits/report.model.signals*100).toFixed(1)));
     assert.ok(report.model.accuracy95CI.lowerPct<=report.model.accuracy95CI.upperPct);
