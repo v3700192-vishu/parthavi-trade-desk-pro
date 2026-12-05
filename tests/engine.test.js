@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { aggregateCandles, normalizeCandles, buildNiftyDirection, backtestNiftyDirection } from "../predictionEngine.js";
+import { aggregateCandles, normalizeCandles, buildNiftyDirection, backtestNiftyDirection, evaluateNiftyBarrier } from "../predictionEngine.js";
 
 function candles(count=1000,trend=1) {
   const out=[];
@@ -21,6 +21,20 @@ test("normalizes only completed valid candles",()=>{
   const rows=candles(10);
   const result=normalizeCandles([...rows,[rows.at(-1)[0],1,0,2,1,1]],Infinity);
   assert.equal(result.length,10);
+});
+
+
+test("scores bullish and bearish 15/30 point barriers without guessing same-candle order",()=>{
+  const first=Date.parse("2026-12-01T03:45:00Z")/1000;
+  const rowsFor=(bars)=>[
+    {t:first,o:100,h:102,l:98,c:100,v:1},
+    ...bars.map((bar,i)=>({t:first+(i+1)*300,o:100,h:bar.h,l:bar.l,c:100,v:1}))
+  ];
+  assert.equal(evaluateNiftyBarrier({rows:rowsFor([{h:131,l:99},{h:110,l:99},{h:110,l:99}]),startIndex:0,direction:1,horizonBars:3}).outcome,"TARGET_FIRST");
+  assert.equal(evaluateNiftyBarrier({rows:rowsFor([{h:110,l:84},{h:110,l:99},{h:110,l:99}]),startIndex:0,direction:1,horizonBars:3}).outcome,"STOP_FIRST");
+  assert.equal(evaluateNiftyBarrier({rows:rowsFor([{h:131,l:84},{h:110,l:99},{h:110,l:99}]),startIndex:0,direction:1,horizonBars:3}).outcome,"AMBIGUOUS");
+  assert.equal(evaluateNiftyBarrier({rows:rowsFor([{h:110,l:99},{h:110,l:99},{h:110,l:99}]),startIndex:0,direction:1,horizonBars:3}).outcome,"NO_HIT");
+  assert.equal(evaluateNiftyBarrier({rows:rowsFor([{h:101,l:69},{h:101,l:99},{h:101,l:99}]),startIndex:0,direction:-1,horizonBars:3}).outcome,"TARGET_FIRST");
 });
 
 test("aggregates only complete aligned 15m candles",()=>{
@@ -98,6 +112,17 @@ test("blind holdout only scores exact same-session 15-minute outcomes",()=>{
     report.indicatorDiagnostics.selectedEnsemble.selectedNames.length
   );
   assert.ok(report.indicatorDiagnostics.selectedEnsemble.coveragePct>=0);
+  for (const horizon of ["15M","30M"]) {
+    const result=report.horizonAnalysis[horizon];
+    assert.equal(result.barrierAnalysis.targetPoints,30);
+    assert.equal(result.barrierAnalysis.stopPoints,15);
+    assert.ok(result.barrierAnalysis.signals.model.signals>=0);
+    assert.ok(result.barrierAnalysis.signals.selectedEnsemble.signals>=0);
+    assert.ok(result.logisticRegression);
+    assert.ok(result.logisticRegression.probabilityCalibration.brierScore===null ||
+      (result.logisticRegression.probabilityCalibration.brierScore>=0 && result.logisticRegression.probabilityCalibration.brierScore<=1));
+    assert.ok(result.barrierAnalysis.byMarketRegime);
+  }
 
   assert.ok(report.legacyModel);
   assert.ok(report.legacyModel.coveragePct>=0&&report.legacyModel.coveragePct<=100);
