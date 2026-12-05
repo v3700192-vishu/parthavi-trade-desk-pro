@@ -830,7 +830,7 @@ function runHorizonBacktest({ rows, holdoutStart, horizonBars, horizonMinutes })
   const holdoutDays = new Set();
   const outcomes = { up: 0, down: 0, flat: 0 };
 
-  for (let i = Math.max(700, holdoutStart); i + horizonBars < Math.min(rows.length, holdoutEnd); i += horizonBars) {
+  for (let i = Math.max(700, holdoutStart); i + horizonBars < rows.length; i += horizonBars) {
     const current = rows[i], target = rows[i + horizonBars];
     if (target.t - current.t !== horizonMinutes * 60 || istDate(target.t) !== istDate(current.t)) {
       skippedNonContiguous++;
