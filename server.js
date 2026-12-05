@@ -163,8 +163,10 @@ app.get("/api/backtest",async(req,res)=>{
   if(!requireToken(res))return;
   try{
     const [niftyCandles,bankCandles]=await Promise.all([getHistory("NSE:NIFTY50-INDEX"),getHistory("NSE:NIFTYBANK-INDEX")]);
-    res.json({ok:true,report:backtestNiftyDirection({niftyCandles,bankCandles}),dataSource:"FYERS_HISTORICAL_5M"});
-  }catch(error){res.status(502).json({ok:false,error:String(error.message||error).slice(0,180)});}
+    const report=backtestNiftyDirection({niftyCandles,bankCandles});
+    console.log("[NIFTY_BLIND_BACKTEST]",JSON.stringify(report));
+    res.json({ok:true,report});
+  }catch(error){lastError=String(error.message||error).slice(0,180);console.log("[NIFTY_BLIND_BACKTEST_ERROR]",lastError);res.status(502).json({ok:false,error:"FYERS_BACKTEST_UNAVAILABLE",message:lastError});}
 });
 app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 app.listen(PORT,"0.0.0.0",()=>console.log("PARTHAVI NIFTY DIRECTION AI listening on "+PORT));
