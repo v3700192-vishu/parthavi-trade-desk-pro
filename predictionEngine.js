@@ -1113,7 +1113,7 @@ function firstRowAtOrAfterDate(rows, dateText) {
 }
 
 function runAnnualTopDownForwardValidation(rows) {
-  if (rows.length < 1500) return { method: "Fixed ±0.15 score threshold; no tuning on annual holdout folds.", folds: [] };
+  if (rows.length < 1500) return { method: "Annual chronological forward folds with fixed ±0.15 score threshold; no tuning on annual holdout folds.", reason: "Insufficient multi-year history for a full calendar-year fold.", folds: [] };
   const firstYear = Number(istDate(rows[0].t).slice(0, 4)) + 1;
   const lastYear = Number(istDate(rows.at(-1).t).slice(0, 4));
   const folds = [];
