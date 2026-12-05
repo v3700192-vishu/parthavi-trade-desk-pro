@@ -1,13 +1,16 @@
-name: NIFTY Historical Blind Backtest
+name: NIFTY Historical Blind and Research Backtests
 
 on:
   push:
     branches: [nifty-direction-ai]
     paths:
       - "scripts/run-nifty-blind-backtest.js"
+      - "scripts/run-nifty-research-backtest.js"
       - ".github/workflows/nifty-blind-backtest.yml"
       - "predictionEngine.js"
+      - "researchBacktest.js"
       - "tests/engine.test.js"
+      - "tests/research-backtest.test.js"
   workflow_dispatch:
 
 permissions:
@@ -16,7 +19,7 @@ permissions:
 jobs:
   blind-backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - name: Checkout NIFTY direction branch
         uses: actions/checkout@v4
@@ -24,5 +27,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Run historical blind holdout
+      - name: Run historical close-direction blind holdout
         run: node scripts/run-nifty-blind-backtest.js
+      - name: Run walk-forward logistic, regime and 15/30-point barrier research
+        run: node scripts/run-nifty-research-backtest.js
