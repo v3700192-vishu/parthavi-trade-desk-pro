@@ -476,7 +476,7 @@ function renderMarketImpact(m){
  show("impactBias",m.bias||"INSUFFICIENT");
  const c=m.constituents||{},si=m.sectorIndices||{},o=m.options||{},p=m.patterns||{},n=m.news||{};
  show("impactBreadth",c.status==="LIVE"||c.status==="PARTIAL"?(c.advancers+" UP · "+c.decliners+" DOWN"):"UNAVAILABLE");
- show("impactBreadthDetail",(c.freshCount??0)+"/"+(c.total??50)+" fresh · "+(c.unchanged??0)+" unchanged · breadth "+(c.breadthPct===null||c.breadthPct===undefined?"—":c.breadthPct+"%"));
+ show("impactBreadthDetail",(c.freshCount??0)+"/"+(c.total??50)+" fresh · snapshot "+(c.snapshotAgeSec===null||c.snapshotAgeSec===undefined?"—":c.snapshotAgeSec+"s ago")+" · "+(c.unchanged??0)+" unchanged · breadth "+(c.breadthPct===null||c.breadthPct===undefined?"—":c.breadthPct+"%"));
  show("impactOption",o.status==="LIVE"?"ATM PCR "+(o.nearAtmPcr??"—"):"UNAVAILABLE");
  const oi15=o.oi15m||{};
  const greek=(leg)=>{
@@ -493,7 +493,7 @@ function renderMarketImpact(m){
   return tf+" "+(item?.bias||"WAIT");
  }).join(" · ");
  show("impactPatterns",p.status==="READY"?patternText:"INSUFFICIENT HISTORY");
- show("impactPatternDetail",p.status==="READY"?"Consensus "+(p.bias||"INSUFFICIENT")+" · "+["5M","15M","30M"].map(tf=>(patternRows[tf]?.patterns||[]).map(x=>x.name).join(", ")||tf+" none").join(" | "):"Need at least 22 completed candles per timeframe");
+ show("impactPatternDetail",p.status==="READY"?"Strict 5M/15M/30M consensus "+(p.bias||"INSUFFICIENT")+" · "+["5M","15M","30M"].map(tf=>tf+": "+((patternRows[tf]?.patterns||[]).map(x=>x.name).join(", ")||"none")).join(" | "):"Need at least 22 completed candles per timeframe");
  const strongest=(si.leaders||[]).slice(0,2).map(x=>x.name+" +"+x.changePct+"%");
  const weakest=(si.laggards||[]).slice(0,2).map(x=>x.name+" "+x.changePct+"%");
  const fallbackStrong=(c.strongestSectors||[]).slice(0,2).map(x=>x.sector+" +"+x.averageChangePct+"%");
