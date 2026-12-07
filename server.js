@@ -2,7 +2,7 @@ import express from "express";
 import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildNiftyDirection, backtestNiftyDirection, normalizeCandles } from "./predictionEngine.js";
+import { buildNiftyDirection, backtestNiftyDirection, normalizeCandles, aggregateCandles } from "./predictionEngine.js";
 import { NIFTY50_COMPONENTS, buildMarketImpact } from "./marketImpact.js";
 
 const __dirname=path.dirname(fileURLToPath(import.meta.url));
@@ -21,6 +21,7 @@ let tokenCreatedAt=0;
 let lastError=null;
 const authStates=new Map();
 const cache=new Map();
+const optionOiSnapshots=[];
 
 function noStore(res){res.set("Cache-Control","no-store, no-cache, must-revalidate");}
 function authReady(){return !!(APP_ID&&APP_SECRET&&REDIRECT_URI);}
@@ -33,6 +34,18 @@ async function fyers(pathname,params={}) {
   const url=new URL(API+pathname);
   for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));
   const response=await fetch(url,{headers:{Authorization:APP_ID+":"+accessToken,Accept:"application/json"},signal:AbortSignal.timeout(12000)});
+  const body=await response.json().catch(()=>({}));
+  if(!response.ok||body.s==="error"||body.code<0)throw new Error("FYERS_API_"+(body.code||response.status)+": "+String(body.message||response.statusText).slice(0,120));
+  return body;
+}
+async function fyersPost(pathname,payload) {
+  if(!accessToken)throw new Error("FYERS_NOT_CONNECTED");
+  const response=await fetch(API+pathname,{
+    method:"POST",
+    headers:{Authorization:APP_ID+":"+accessToken,Accept:"application/json","Content-Type":"application/json"},
+    body:JSON.stringify(payload),
+    signal:AbortSignal.timeout(12000)
+  });
   const body=await response.json().catch(()=>({}));
   if(!response.ok||body.s==="error"||body.code<0)throw new Error("FYERS_API_"+(body.code||response.status)+": "+String(body.message||response.statusText).slice(0,120));
   return body;
@@ -81,8 +94,9 @@ const NSE_CORPORATE_RSS_URL="https://archives.nseindia.com/content/RSS/Online_an
 async function getNifty50Quotes(){
   return cached("nifty50-quotes",30*1000,async()=>{
     try{
-      const symbols=NIFTY50_COMPONENTS.map(item=>"NSE:"+item.symbol+"-EQ").join(",");
-      const payload=await fyers("/data/quotes",{symbols});
+      const symbols=NIFTY50_COMPONENTS.map(item=>"NSE:"+item.symbol+"-EQ");
+      // FYERS Prime supports up to 1,000 symbols per POST quote request.
+      const payload=await fyersPost("/data/quotes",{symbols});
       if(!Array.isArray(payload.d))throw new Error("FYERS_NIFTY50_QUOTES_RESPONSE_INVALID");
       return {ok:true,rows:payload.d};
     }catch(error){
@@ -94,10 +108,22 @@ async function getNifty50Quotes(){
 async function getNiftyOptionChain(){
   return cached("nifty-option-chain",60*1000,async()=>{
     try{
+      // Prime supports deeper strike windows; capture Greeks and retain a rolling OI snapshot series.
       const payload=await fyers("/data/options-chain-v3",{
-        symbol:"NSE:NIFTY50-INDEX",strikecount:"12",greeks:"0"
+        symbol:"NSE:NIFTY50-INDEX",strikecount:"20",greeks:"1"
       });
       if(payload.s!=="ok"||!payload.data?.optionsChain)throw new Error("FYERS_OPTION_CHAIN_RESPONSE_INVALID");
+      const sampledAt=Date.now();
+      const rows=payload.data.optionsChain
+        .filter(x=>["CE","PE"].includes(String(x.option_type||"").toUpperCase()))
+        .map(x=>({type:String(x.option_type).toUpperCase(),strike:Number(x.strike_price),oi:Number(x.oi)}))
+        .filter(x=>Number.isFinite(x.strike)&&Number.isFinite(x.oi));
+      const previous=optionOiSnapshots.at(-1);
+      if(!previous||sampledAt-previous.at>=55*1000){
+        optionOiSnapshots.push({at:sampledAt,rows});
+        while(optionOiSnapshots.length&&sampledAt-optionOiSnapshots[0].at>45*60*1000)optionOiSnapshots.shift();
+        if(optionOiSnapshots.length>50)optionOiSnapshots.splice(0,optionOiSnapshots.length-50);
+      }
       return {ok:true,body:payload};
     }catch(error){
       return {ok:false,error:String(error.message||error).slice(0,160)};
@@ -224,7 +250,12 @@ app.get("/api/prediction",async(req,res)=>{
       componentRows:componentSnapshot.ok?componentSnapshot.rows:null,
       optionChainResponse:optionSnapshot.ok?optionSnapshot.body:null,
       newsXml:corporateNews.ok?corporateNews.xml:null,
-      candles:niftyCandles,coreDirection:prediction.direction,now
+      optionOiHistory:optionOiSnapshots,
+      underlyingPrice:quotes.nifty?.lp??null,
+      candles:niftyCandles,
+      candles15m:aggregateCandles(niftyCandles,15),
+      candles30m:aggregateCandles(niftyCandles,30),
+      coreDirection:prediction.direction,now
     });
     marketImpact.sources={
       nifty50:componentSnapshot.ok?"LIVE":"UNAVAILABLE",
