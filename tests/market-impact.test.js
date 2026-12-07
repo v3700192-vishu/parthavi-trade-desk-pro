@@ -8,6 +8,7 @@ import {
   summarizeNiftyOptionChain,
   detectNiftyChartPatterns,
   parseNseCorporateNews,
+  buildUnifiedOutlook,
   buildMarketImpact
 } from "../marketImpact.js";
 
@@ -275,6 +276,71 @@ test("mixed constituent and option context does not force a new direction", () =
   assert.equal(result.agreement, "SUPPORTS_CORE");
 });
 
+
+test("unified outlook reports weighted source agreement, not probability", () => {
+  const result = buildUnifiedOutlook({
+    prediction: {
+      direction: "BULLISH", quoteFresh: true, signalReady: true,
+      frames: { "5M": {}, "15M": {}, "30M": {} }
+    },
+    constituents: { status: "LIVE", bias: "BULLISH", freshCount: 50, total: 50 },
+    sectorIndices: { status: "LIVE", bias: "BULLISH", freshCount: 14, total: 14 },
+    options: { status: "LIVE", bias: "BULLISH", oi15m: { status: "READY" } },
+    patterns: { status: "READY", bias: "BEARISH" },
+    news: { status: "LIVE", matchedCount: 2, positiveCount: 1, negativeCount: 1 },
+    marketSessionLikely: true,
+    now
+  });
+  assert.equal(result.status, "READY");
+  assert.equal(result.direction, "BULLISH");
+  assert.equal(result.bullishPct, 85);
+  assert.equal(result.bearishPct, 10);
+  assert.equal(result.mixedPct, 5);
+  assert.equal(result.coveragePct, 100);
+  assert.equal(result.activeSources, 6);
+  assert.equal(result.calibration, "NOT_BACKTESTED");
+  assert.match(result.disclaimer, /not win probability/i);
+});
+
+test("unified outlook returns MIXED when no direction has 55% weighted support", () => {
+  const result = buildUnifiedOutlook({
+    prediction: { direction: "BULLISH", quoteFresh: true, signalReady: true },
+    constituents: { status: "LIVE", bias: "BEARISH", freshCount: 50, total: 50 },
+    sectorIndices: { status: "LIVE", bias: "BEARISH", freshCount: 14, total: 14 },
+    options: { status: "LIVE", bias: "BULLISH", oi15m: { status: "READY" } },
+    patterns: { status: "READY", bias: "MIXED" },
+    news: { status: "LIVE", matchedCount: 2, positiveCount: 1, negativeCount: 1 },
+    marketSessionLikely: true,
+    now
+  });
+  assert.equal(result.status, "READY");
+  assert.equal(result.direction, "MIXED");
+  assert.equal(result.bullishPct, 50);
+  assert.equal(result.bearishPct, 35);
+  assert.equal(result.mixedPct, 15);
+});
+
+test("unified outlook blocks forecast when market is closed or source coverage is insufficient", () => {
+  const closed = buildUnifiedOutlook({
+    prediction: { direction: "BULLISH", quoteFresh: true, signalReady: true },
+    constituents: { status: "LIVE", bias: "BULLISH" },
+    sectorIndices: { status: "LIVE", bias: "BULLISH" },
+    marketSessionLikely: false,
+    now
+  });
+  assert.equal(closed.status, "INSUFFICIENT");
+  assert.equal(closed.direction, "INSUFFICIENT");
+
+  const thin = buildUnifiedOutlook({
+    prediction: { direction: "BULLISH", quoteFresh: true, signalReady: true },
+    patterns: { status: "READY", bias: "BULLISH" },
+    marketSessionLikely: true,
+    now
+  });
+  assert.equal(thin.coveragePct, 45);
+  assert.equal(thin.status, "INSUFFICIENT");
+  assert.equal(thin.direction, "INSUFFICIENT");
+});
 
 test("15-minute option OI vote needs a snapshot near the 15-minute baseline", () => {
   const staleHistory = [{
