@@ -533,15 +533,16 @@ function renderMarketImpact(m){
 }
 
 function render(data){
- const p=data.prediction;const d=p.direction==="BULLISH"||p.direction==="BEARISH"?p.direction:"WAIT";
- const live=!!(p.quoteFresh&&data.market?.sessionLikely);
+ const p=data.prediction;
+ const live=!!(p.signalReady===true&&p.quoteFresh&&p.status==="VERIFIED_FYERS_DATA"&&data.market?.sessionLikely);
+ const d=live&&(p.direction==="BULLISH"||p.direction==="BEARISH")?p.direction:"WAIT";
  $("direction").textContent=d;$("direction").className="direction "+(d==="BULLISH"?"bull":d==="BEARISH"?"bear":"mix");
- $("reason").textContent=p.note||"";
+ $("reason").textContent=!p.quoteFresh?"WAIT · FYERS NIFTY quote is stale or missing. Live direction is blocked; last completed candles are for reference only.":!data.market?.sessionLikely?"WAIT · NSE market session is closed; live direction is disabled.":p.note||"";
  $("status").textContent=live
    ?"LIVE DATA VERIFIED · "+p.candles5m+" COMPLETED 5M CANDLES"
    :data.market?.sessionLikely===false
-     ?"MARKET CLOSED · SHOWING LAST COMPLETED SESSION"
-     :"LAST CLOSED DATA · LIVE QUOTE STALE";
+     ?"MARKET CLOSED · LIVE SIGNAL DISABLED · LAST COMPLETED SESSION"
+     :"LIVE QUOTE STALE · SIGNAL BLOCKED";
  $("status").className="status";
  $("f5").textContent=frameLabel(p.frames["5M"]);$("f15").textContent=frameLabel(p.frames["15M"]);$("f30").textContent=frameLabel(p.frames["30M"]);$("f60").textContent=frameLabel(p.frames["1H"]);
  $("priceLabel").textContent=live?"NIFTY LIVE PRICE":"NIFTY LAST CLOSE";
