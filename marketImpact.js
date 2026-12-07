@@ -54,6 +54,22 @@ export const NIFTY50_COMPONENTS = Object.freeze([
   { symbol: "ULTRACEMCO", name: "UltraTech Cement", sector: "Construction" }
 ]);
 
+export const NIFTY_SECTOR_INDICES = Object.freeze([
+  { symbol: "NIFTYAUTO-INDEX", name: "Nifty Auto" },
+  { symbol: "NIFTYBANK-INDEX", name: "Nifty Bank" },
+  { symbol: "FINNIFTY-INDEX", name: "Nifty Financial Services" },
+  { symbol: "NIFTYFMCG-INDEX", name: "Nifty FMCG" },
+  { symbol: "NIFTYHEALTHCARE-INDEX", name: "Nifty Healthcare" },
+  { symbol: "NIFTYIT-INDEX", name: "Nifty IT" },
+  { symbol: "NIFTYMEDIA-INDEX", name: "Nifty Media" },
+  { symbol: "NIFTYMETAL-INDEX", name: "Nifty Metal" },
+  { symbol: "NIFTYOILGAS-INDEX", name: "Nifty Oil & Gas" },
+  { symbol: "NIFTYPHARMA-INDEX", name: "Nifty Pharma" },
+  { symbol: "NIFTYPOWER-INDEX", name: "Nifty Power" },
+  { symbol: "NIFTYPSUBANK-INDEX", name: "Nifty PSU Bank" },
+  { symbol: "NIFTYREALTY-INDEX", name: "Nifty Realty" }
+]);
+
 function finite(value) {
   const number = Number(value);
   return Number.isFinite(number) ? number : null;
@@ -124,6 +140,56 @@ export function summarizeNifty50Constituents(rows, now = Date.now()) {
     leaders: sorted.slice(0, 5), laggards: sorted.slice(-5).reverse(),
     sectors, strongestSectors: sectors.slice(0, 3),
     weakestSectors: sectors.slice(-3).reverse()
+  };
+}
+
+export function summarizeNiftySectorIndices(rows, now = Date.now()) {
+  const bySymbol = new Map();
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const v = row?.v || {};
+    const key = symbolKey(row?.n || v.symbol);
+    if (key) bySymbol.set(key, { row, quote: v });
+  }
+  const fresh = [];
+  for (const sector of NIFTY_SECTOR_INDICES) {
+    const found = bySymbol.get(sector.symbol);
+    if (!found || found.row?.s !== "ok") continue;
+    const changePct = finite(found.quote.chp);
+    const price = finite(found.quote.lp);
+    const quoteTime = finite(found.quote.tt);
+    const ageSec = quoteTime === null ? null : now / 1000 - quoteTime;
+    if (changePct === null || price === null || ageSec === null || ageSec < -5 || ageSec > MAX_QUOTE_AGE_SECONDS) continue;
+    fresh.push({
+      symbol: sector.symbol,
+      name: sector.name,
+      price,
+      changePct: round(changePct),
+      ageSec: round(Math.max(0, ageSec), 1)
+    });
+  }
+  const advancers = fresh.filter(x => x.changePct > 0.05).length;
+  const decliners = fresh.filter(x => x.changePct < -0.05).length;
+  const averageChangePct = fresh.length
+    ? fresh.reduce((sum, x) => sum + x.changePct, 0) / fresh.length : null;
+  const breadth = fresh.length ? (advancers - decliners) / fresh.length : null;
+  let bias = "INSUFFICIENT";
+  if (fresh.length >= 8 && averageChangePct !== null) {
+    if (averageChangePct >= 0.15 && breadth >= 0.30) bias = "BULLISH";
+    else if (averageChangePct <= -0.15 && breadth <= -0.30) bias = "BEARISH";
+    else bias = "MIXED";
+  }
+  const sorted = [...fresh].sort((a,b)=>b.changePct-a.changePct);
+  return {
+    status: fresh.length >= 8 ? "LIVE" : fresh.length >= 5 ? "PARTIAL" : "UNAVAILABLE",
+    total: NIFTY_SECTOR_INDICES.length,
+    freshCount: fresh.length,
+    advancers,
+    decliners,
+    averageChangePct: round(averageChangePct),
+    breadth: round(breadth, 3),
+    bias,
+    leaders: sorted.slice(0, 4),
+    laggards: sorted.slice(-4).reverse()
   };
 }
 
@@ -353,6 +419,7 @@ export function parseNseCorporateNews(xml, now = Date.now()) {
 
 export function buildMarketImpact({
   componentRows = null,
+  sectorIndexRows = null,
   optionChainResponse = null,
   optionOiHistory = [],
   underlyingPrice = null,
@@ -364,6 +431,7 @@ export function buildMarketImpact({
   now = Date.now()
 } = {}) {
   const constituents = summarizeNifty50Constituents(componentRows, now);
+  const sectorIndices = summarizeNiftySectorIndices(sectorIndexRows, now);
   const options = summarizeNiftyOptionChain(optionChainResponse, now, optionOiHistory, underlyingPrice);
   const news = parseNseCorporateNews(newsXml, now);
   const patternByTimeframe = {
@@ -381,6 +449,9 @@ export function buildMarketImpact({
   const votes = [];
   if (constituents.status === "LIVE" && ["BULLISH", "BEARISH"].includes(constituents.bias)) {
     votes.push({ source: "NIFTY50_BREADTH", bias: constituents.bias });
+  }
+  if (sectorIndices.status === "LIVE" && ["BULLISH", "BEARISH"].includes(sectorIndices.bias)) {
+    votes.push({ source: "NIFTY_SECTOR_INDICES", bias: sectorIndices.bias });
   }
   if (options.status === "LIVE" && options.oi15m?.status === "READY" && ["BULLISH", "BEARISH"].includes(options.bias)) {
     votes.push({ source: "NEAR_ATM_15M_OPTION_OI", bias: options.bias });
@@ -409,6 +480,7 @@ export function buildMarketImpact({
     agreement,
     votes,
     constituents,
+    sectorIndices,
     options,
     news,
     patterns,
