@@ -261,7 +261,10 @@ app.get("/api/prediction",async(req,res)=>{
       candles15m:aggregateCandles(niftyCandles,15),
       candles30m:aggregateCandles(niftyCandles,30),
       componentSnapshotFetchedAt:componentSnapshot.ok?componentSnapshot.fetchedAt:null,
-      coreDirection:prediction.direction,now
+      coreDirection:prediction.direction,
+      corePrediction:prediction,
+      marketSessionLikely:clock.sessionLikely,
+      now
     });
     marketImpact.sources={
       nifty50:componentSnapshot.ok?"LIVE":"UNAVAILABLE",
