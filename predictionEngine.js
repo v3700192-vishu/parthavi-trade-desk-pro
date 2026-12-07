@@ -431,7 +431,7 @@ export function strictAlignmentDirection(frames, key="score", highVolatility=fal
   return side30===1?"BULLISH":"BEARISH";
 }
 
-export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, bankQuote=null, vixQuote=null, now=Date.now()}) {
+export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, bankQuote=null, vixQuote=null, marketSessionLikely=true, now=Date.now()}) {
   const nowSeconds=now/1000;
   const n5=normalizeCandles(niftyCandles,nowSeconds);
   const b5=normalizeCandles(bankCandles,nowSeconds);
@@ -442,28 +442,33 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
     "1H":metrics(aggregateCandles(n5,60))
   };
   const quoteTime=Number(niftyQuote?.tt||niftyQuote?.timestamp||0);
-  const quoteAgeSec=quoteTime?Math.max(0,nowSeconds-quoteTime):null;
+  const quoteAgeRaw=quoteTime?nowSeconds-quoteTime:null;
+  const quoteAgeSec=quoteAgeRaw===null?null:Number(Math.max(0,quoteAgeRaw).toFixed(1));
   const enough=Object.values(frames).every(Boolean)&&n5.length>=240;
-  const quoteFresh=quoteAgeSec!==null&&quoteAgeSec>=0&&quoteAgeSec<=90;
+  const quoteFresh=quoteAgeRaw!==null&&quoteAgeRaw>=-5&&quoteAgeRaw<=90;
   const bankTime=Number(bankQuote?.tt||bankQuote?.timestamp||0);
   const bankFresh=bankTime>0&&bankTime<=nowSeconds+5&&nowSeconds-bankTime<=90;
   const vix=Number(vixQuote?.lp),vixChp=Number(vixQuote?.chp);
   const weights={"5M":0.15,"15M":0.25,"30M":0.35,"1H":0.25};
-  let score=0,legacyScore=0,direction="WAIT",legacyDirection="WAIT",status="WAIT_DATA";
+  let score=0,legacyScore=0,direction="WAIT",legacyDirection="WAIT",status="WAIT_DATA",signalReady=false;
   const reasons=[];
   if(enough){
     score=Object.entries(weights).reduce((sum,[k,w])=>sum+frames[k].score*w,0);
     legacyScore=Object.entries(weights).reduce((sum,[k,w])=>sum+frames[k].legacyScore*w,0);
     const highVol=(Number.isFinite(vix)&&vix>=25)||(Number.isFinite(vixChp)&&vixChp>=10);
     const decide=key=>strictAlignmentDirection(frames,key,highVol);
-    direction=decide("score");
-    legacyDirection=decide("legacyScore");
+    const candidateDirection=decide("score");
+    const candidateLegacyDirection=decide("legacyScore");
+    signalReady=quoteFresh&&marketSessionLikely;
+    direction=signalReady?candidateDirection:"WAIT";
+    legacyDirection=signalReady?candidateLegacyDirection:"WAIT";
     const s15=sign(frames["15M"].score),s30=sign(frames["30M"].score),s5=sign(frames["5M"].score);
     if(!(s30!==0&&s15===s30))reasons.push("30M_BIAS_AND_15M_SETUP_NOT_ALIGNED");
     if(!(s30!==0&&s5===s30))reasons.push("30M_BIAS_AND_5M_ENTRY_NOT_ALIGNED");
     if(highVol)reasons.push("HIGH_VOLATILITY_FILTER");
-    status=quoteFresh?"VERIFIED_FYERS_DATA":"LAST_CLOSED_DATA";
+    status=signalReady?"VERIFIED_FYERS_DATA":!quoteFresh?"LAST_CLOSED_DATA":"MARKET_CLOSED";
     if(!quoteFresh)reasons.push("NIFTY_QUOTE_MISSING_OR_STALE","USING_LAST_COMPLETED_CANDLES");
+    else if(!marketSessionLikely)reasons.push("MARKET_SESSION_CLOSED");
   }else{
     if(!enough)reasons.push("INSUFFICIENT_COMPLETED_CANDLES");
     if(!quoteFresh)reasons.push("NIFTY_QUOTE_MISSING_OR_STALE");
@@ -477,11 +482,11 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
     symbol:"NIFTY",direction,legacyDirection,status,score:Number(score.toFixed(3)),legacyScore:Number(legacyScore.toFixed(3)),
     checkedAt:new Date(now).toISOString(),quoteAgeSec:quoteAgeSec===null?null:Number(quoteAgeSec.toFixed(1)),
     lastClosedAt:n5.length?new Date((n5.at(-1).t+FIVE_MIN)*1000).toISOString():null,
-    lastClosedPrice:n5.length?n5.at(-1).c:null,quoteFresh,candles5m:n5.length,frames,
+    lastClosedPrice:n5.length?n5.at(-1).c:null,quoteFresh,signalReady,marketSessionLikely,candles5m:n5.length,frames,
     indicators:frames["5M"]?.indicators||[],indicatorCount:frames["5M"]?.indicatorCount||0,
     advancedIndicators:frames["5M"]?.advancedIndicators||[],advancedIndicatorCount:frames["5M"]?.advancedIndicatorCount||0,
     bankRelativeStrength15mPct:bankRelative,indiaVix:Number.isFinite(vix)?vix:null,reasons,
-    note:direction==="WAIT"?(reasons.includes("HIGH_VOLATILITY_FILTER")?"WAIT · high-volatility filter active.":"WAIT · 30M bias, 15M setup and 5M entry must all align."):"30M bias, 15M setup and 5M entry aligned. Directional bias only; not an order or guaranteed outcome."
+    note:!quoteFresh?"WAIT · FYERS NIFTY quote is stale or unavailable; live direction is blocked. Last completed candles are for reference only.":!marketSessionLikely?"WAIT · NSE market session is closed; live direction is disabled.":direction==="WAIT"?(reasons.includes("HIGH_VOLATILITY_FILTER")?"WAIT · high-volatility filter active.":"WAIT · 30M bias, 15M setup and 5M entry must all align."):"30M bias, 15M setup and 5M entry aligned. Directional bias only; not an order or guaranteed outcome."
   };
 }
 
