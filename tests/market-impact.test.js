@@ -100,7 +100,7 @@ test("option chain uses aggregate PCR and near-ATM OI changes", () => {
   }];
   const ready = summarizeNiftyOptionChain(bullishOptions, now, history, 25000);
   assert.equal(ready.globalPcr, 1.5);
-  assert.equal(ready.nearAtmPcr, 290 / 220);
+  assert.equal(ready.nearAtmPcr, 1.318);
   assert.equal(ready.oi15m.callChange, 30);
   assert.equal(ready.oi15m.putChange, 55);
   assert.equal(ready.bias, "BULLISH");
