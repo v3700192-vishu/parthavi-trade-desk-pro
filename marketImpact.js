@@ -432,6 +432,107 @@ export function parseNseCorporateNews(xml, now = Date.now()) {
   };
 }
 
+const OUTLOOK_WEIGHTS = Object.freeze({
+  CORE_MTF: 35,
+  NIFTY50_BREADTH: 20,
+  SECTOR_INDICES: 15,
+  OPTION_OI_15M: 15,
+  CHART_PATTERNS: 10,
+  CORPORATE_NEWS: 5
+});
+
+function validBias(value) {
+  return ["BULLISH", "BEARISH", "MIXED"].includes(value) ? value : null;
+}
+
+export function buildUnifiedOutlook({
+  prediction = null,
+  constituents = {},
+  sectorIndices = {},
+  options = {},
+  patterns = {},
+  news = {},
+  marketSessionLikely = false,
+  now = Date.now()
+} = {}) {
+  const factors = [];
+  const add = (key, bias, reason) => {
+    const weight = OUTLOOK_WEIGHTS[key];
+    if (!weight || !validBias(bias)) return;
+    factors.push({ key, bias, weight, reason });
+  };
+
+  const liveQuote = prediction?.quoteFresh === true && marketSessionLikely === true;
+  const coreDirection = prediction?.direction;
+  if (liveQuote && ["BULLISH", "BEARISH"].includes(coreDirection) && prediction?.signalReady === true) {
+    add("CORE_MTF", coreDirection, "Verified 30M bias + 15M setup + 5M entry direction");
+  } else if (liveQuote && coreDirection === "WAIT"
+    && prediction?.frames?.["5M"] && prediction?.frames?.["15M"] && prediction?.frames?.["30M"]) {
+    add("CORE_MTF", "MIXED", "Core model is WAIT; the 30M/15M/5M signal is not aligned");
+  }
+
+  if (constituents?.status === "LIVE") {
+    add("NIFTY50_BREADTH", validBias(constituents.bias), "NIFTY 50 advancers vs decliners ("+
+      (constituents.freshCount ?? 0)+"/"+(constituents.total ?? 50)+" fresh)");
+  }
+  if (sectorIndices?.status === "LIVE") {
+    add("SECTOR_INDICES", validBias(sectorIndices.bias), "Live NIFTY sector index breadth ("+
+      (sectorIndices.freshCount ?? 0)+"/"+(sectorIndices.total ?? 0)+" fresh)");
+  }
+  if (options?.status === "LIVE" && options?.oi15m?.status === "READY") {
+    add("OPTION_OI_15M", validBias(options.bias), "Near-ATM option PCR + matched 15-minute CE/PE OI change");
+  }
+  if (patterns?.status === "READY") {
+    add("CHART_PATTERNS", validBias(patterns.bias), "Completed 5M, 15M and 30M chart-pattern agreement");
+  }
+  if (news?.status === "LIVE" && Number(news.matchedCount) > 0) {
+    const positive = Number(news.positiveCount) || 0;
+    const negative = Number(news.negativeCount) || 0;
+    if (positive > 0 || negative > 0) {
+      const bias = positive > 0 && negative > 0 ? "MIXED"
+        : positive > negative ? "BULLISH"
+        : negative > positive ? "BEARISH" : "MIXED";
+      add("CORPORATE_NEWS", bias, "Rule-classified NIFTY 50 corporate disclosures ("+
+        positive+" positive, "+negative+" negative)");
+    }
+  }
+
+  const totalWeight = factors.reduce((sum, factor) => sum + factor.weight, 0);
+  const share = key => totalWeight
+    ? Number((factors.filter(x => x.bias === key).reduce((sum, x) => sum + x.weight, 0) / totalWeight * 100).toFixed(1))
+    : 0;
+  const bullishPct = share("BULLISH");
+  const bearishPct = share("BEARISH");
+  const mixedPct = share("MIXED");
+  const coveragePct = Number(totalWeight.toFixed(1));
+  const hasCore = factors.some(x => x.key === "CORE_MTF");
+  const eligible = liveQuote && hasCore && factors.length >= 3 && coveragePct >= 60;
+  let direction = "INSUFFICIENT";
+  if (eligible) {
+    if (bullishPct >= 55) direction = "BULLISH";
+    else if (bearishPct >= 55) direction = "BEARISH";
+    else direction = "MIXED";
+  }
+  const strongestPct = Math.max(bullishPct, bearishPct, mixedPct);
+  return {
+    status: eligible ? "READY" : "INSUFFICIENT",
+    direction,
+    bullishPct,
+    bearishPct,
+    mixedPct,
+    coveragePct,
+    activeSources: factors.length,
+    availableWeight: coveragePct,
+    strongestPct,
+    decisionThresholdPct: 55,
+    factors,
+    asOf: new Date(now).toISOString(),
+    method: "WEIGHTED_SOURCE_AGREEMENT_V1",
+    calibration: "NOT_BACKTESTED",
+    disclaimer: "Percentages are weighted shares of currently available source votes, not win probability or historical accuracy. Forecast requires a fresh in-session quote, core MTF source, at least 3 live sources and 60% source-weight coverage."
+  };
+}
+
 export function buildMarketImpact({
   componentRows = null,
   sectorIndexRows = null,
@@ -444,6 +545,8 @@ export function buildMarketImpact({
   candles30m = [],
   componentSnapshotFetchedAt = null,
   coreDirection = "WAIT",
+  corePrediction = null,
+  marketSessionLikely = false,
   now = Date.now()
 } = {}) {
   const componentSnapshotAt = componentSnapshotFetchedAt ?? now;
@@ -491,9 +594,21 @@ export function buildMarketImpact({
       : ["BULLISH", "BEARISH"].includes(coreDirection) ? "CONFLICTS_CORE" : "CORE_WAIT";
   } else if (bullishVotes && bearishVotes) agreement = "MIXED";
 
+  const unifiedOutlook = buildUnifiedOutlook({
+    prediction: corePrediction,
+    constituents,
+    sectorIndices,
+    options,
+    patterns,
+    news,
+    marketSessionLikely,
+    now
+  });
+
   return {
     mode: "SHADOW_CONFIRMATION",
     validation: "NOT_YET_BACKTESTED",
+    unifiedOutlook,
     asOf: new Date(now).toISOString(),
     bias,
     agreement,
