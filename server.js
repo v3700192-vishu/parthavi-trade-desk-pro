@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildNiftyDirection, backtestNiftyDirection, normalizeCandles } from "./predictionEngine.js";
+import { NIFTY50_COMPONENTS, buildMarketImpact } from "./marketImpact.js";
 
 const __dirname=path.dirname(fileURLToPath(import.meta.url));
 const app=express();
@@ -72,6 +73,52 @@ async function getHistory(symbol){
     });
     if(!Array.isArray(data.candles))throw new Error("FYERS_HISTORY_RESPONSE_INVALID");
     return normalizeCandles(data.candles,now);
+  });
+}
+
+const NSE_CORPORATE_RSS_URL="https://archives.nseindia.com/content/RSS/Online_announcements.xml";
+
+async function getNifty50Quotes(){
+  return cached("nifty50-quotes",30*1000,async()=>{
+    try{
+      const symbols=NIFTY50_COMPONENTS.map(item=>"NSE:"+item.symbol+"-EQ").join(",");
+      const payload=await fyers("/data/quotes",{symbols});
+      if(!Array.isArray(payload.d))throw new Error("FYERS_NIFTY50_QUOTES_RESPONSE_INVALID");
+      return {ok:true,rows:payload.d};
+    }catch(error){
+      return {ok:false,error:String(error.message||error).slice(0,160)};
+    }
+  });
+}
+
+async function getNiftyOptionChain(){
+  return cached("nifty-option-chain",60*1000,async()=>{
+    try{
+      const payload=await fyers("/data/options-chain-v3",{
+        symbol:"NSE:NIFTY50-INDEX",strikecount:"12",greeks:"0"
+      });
+      if(payload.s!=="ok"||!payload.data?.optionsChain)throw new Error("FYERS_OPTION_CHAIN_RESPONSE_INVALID");
+      return {ok:true,body:payload};
+    }catch(error){
+      return {ok:false,error:String(error.message||error).slice(0,160)};
+    }
+  });
+}
+
+async function getNseCorporateNews(){
+  return cached("nse-corporate-rss",10*60*1000,async()=>{
+    try{
+      const response=await fetch(NSE_CORPORATE_RSS_URL,{
+        headers:{Accept:"application/rss+xml, application/xml, text/xml"},
+        signal:AbortSignal.timeout(8000)
+      });
+      if(!response.ok)throw new Error("NSE_RSS_HTTP_"+response.status);
+      const xml=await response.text();
+      if(!xml.includes("<item"))throw new Error("NSE_RSS_EMPTY_OR_INVALID");
+      return {ok:true,xml};
+    }catch(error){
+      return {ok:false,error:String(error.message||error).slice(0,160)};
+    }
   });
 }
 
@@ -165,13 +212,33 @@ app.get("/api/prediction",async(req,res)=>{
     const [quotes,niftyCandles,bankCandles]=await Promise.all([
       getQuotes(),getHistory("NSE:NIFTY50-INDEX"),getHistory("NSE:NIFTYBANK-INDEX")
     ]);
+    const now=Date.now();
     const prediction=buildNiftyDirection({
       niftyCandles,bankCandles,niftyQuote:quotes.nifty,bankQuote:quotes.bank,
-      vixQuote:quotes.vix,now:Date.now()
+      vixQuote:quotes.vix,now
     });
+    const [componentSnapshot,optionSnapshot,corporateNews]=await Promise.all([
+      getNifty50Quotes(),getNiftyOptionChain(),getNseCorporateNews()
+    ]);
+    const marketImpact=buildMarketImpact({
+      componentRows:componentSnapshot.ok?componentSnapshot.rows:null,
+      optionChainResponse:optionSnapshot.ok?optionSnapshot.body:null,
+      newsXml:corporateNews.ok?corporateNews.xml:null,
+      candles:niftyCandles,coreDirection:prediction.direction,now
+    });
+    marketImpact.sources={
+      nifty50:componentSnapshot.ok?"LIVE":"UNAVAILABLE",
+      optionChain:optionSnapshot.ok?"LIVE":"UNAVAILABLE",
+      corporateNews:corporateNews.ok?"LIVE":"UNAVAILABLE"
+    };
+    marketImpact.sourceErrors={
+      nifty50:componentSnapshot.ok?null:componentSnapshot.error,
+      optionChain:optionSnapshot.ok?null:optionSnapshot.error,
+      corporateNews:corporateNews.ok?null:corporateNews.error
+    };
     const clock=istClock();
     res.json({
-      ok:true,prediction,
+      ok:true,prediction,marketImpact,
       market:{sessionLikely:clock.sessionLikely,weekday:clock.weekday,istMinute:clock.minute},
       data:{source:"FYERS_API_V3",niftyQuote:quotes.nifty?{price:quotes.nifty.lp,changePct:quotes.nifty.chp,timestamp:quotes.nifty.tt}:null,
         bankQuote:quotes.bank?{price:quotes.bank.lp,changePct:quotes.bank.chp,timestamp:quotes.bank.tt}:null,
