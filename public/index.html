@@ -99,7 +99,7 @@ body{padding:0!important;color:#fff8f4!important;background:radial-gradient(2px 
 .impact-head h2{margin:5px 0;color:#fff;font-size:21px;letter-spacing:-.03em}
 .impact-head p{margin:4px 0 0;color:#c9b6bf;font-size:10px;line-height:1.5}
 .impact-bias{flex:0 0 auto;border:1px solid rgba(255,213,46,.36);border-radius:99px;padding:8px 11px;color:#ffe68a;background:#26101a;font-size:9px;font-weight:950;letter-spacing:.08em}
-.impact-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.impact-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
 .impact-cell{min-width:0;border:1px solid rgba(255,213,46,.16);border-radius:12px;padding:12px;background:rgba(5,3,7,.34)}
 .impact-cell span{display:block;color:#cdbbc2;font-size:8px;font-weight:950;letter-spacing:.12em}
 .impact-cell strong{display:block;color:#fff0a1;font-size:16px;margin-top:7px;overflow-wrap:anywhere}
@@ -395,7 +395,8 @@ AAZlTIhgAA==
  <div class="impact-grid">
   <div class="impact-cell"><span>NIFTY 50 BREADTH</span><strong id="impactBreadth">Waiting</strong><small id="impactBreadthDetail">50-stock quote snapshot required</small></div>
   <div class="impact-cell"><span>NEAR-ATM OPTION CHAIN</span><strong id="impactOption">Waiting</strong><small id="impactOptionDetail">PCR and CE/PE OI change</small></div>
-  <div class="impact-cell"><span>NIFTY CHART PATTERNS</span><strong id="impactPatterns">Waiting</strong><small id="impactPatternDetail">Completed 5-minute candles</small></div>
+  <div class="impact-cell"><span>NIFTY CHART PATTERNS</span><strong id="impactPatterns">Waiting</strong><small id="impactPatternDetail">Completed 5M / 15M / 30M candles</small></div>
+  <div class="impact-cell"><span>SECTOR STRENGTH</span><strong id="impactSectors">Waiting</strong><small id="impactSectorsDetail">Grouped from live NIFTY 50 constituents</small></div>
  </div>
  <div class="impact-lists">
   <div class="impact-list"><h3>TOP NIFTY 50 GAINERS</h3><p id="impactLeaders">Waiting for live quotes</p></div>
@@ -476,10 +477,20 @@ function renderMarketImpact(m){
  const c=m.constituents||{},o=m.options||{},p=m.patterns||{},n=m.news||{};
  show("impactBreadth",c.status==="LIVE"||c.status==="PARTIAL"?(c.advancers+" UP · "+c.decliners+" DOWN"):"UNAVAILABLE");
  show("impactBreadthDetail",(c.freshCount??0)+"/"+(c.total??50)+" fresh · "+(c.unchanged??0)+" unchanged · breadth "+(c.breadthPct===null||c.breadthPct===undefined?"—":c.breadthPct+"%"));
- show("impactOption",o.status==="LIVE"?"PCR "+o.pcr:"UNAVAILABLE");
- show("impactOptionDetail",o.status==="LIVE"?"Expiry "+(o.expiry||"—")+" · CE OI Δ "+o.callOiChange+" · PE OI Δ "+o.putOiChange:"FYERS option-chain feed unavailable");
- show("impactPatterns",p.status==="READY"?(p.patterns.length?p.patterns.map(x=>x.name).join(" · "):"No strong pattern"):"INSUFFICIENT HISTORY");
- show("impactPatternDetail",p.status==="READY"?"Pattern bias "+p.bias+" · score "+p.score:"Need at least 22 completed candles");
+ show("impactOption",o.status==="LIVE"?"ATM PCR "+(o.nearAtmPcr??"—"):"UNAVAILABLE");
+ const oi15=o.oi15m||{};
+ show("impactOptionDetail",o.status==="LIVE"?"15M OI "+(oi15.status==="READY"?"CE "+oi15.callChange+" · PE "+oi15.putChange:"BASELINE "+oi15.status)+" · ATM "+(o.atmStrike??"—")+" · "+(o.expiry||"—"):"FYERS option-chain feed unavailable");
+ const patternRows=p.timeframes||{};
+ const patternText=["5M","15M","30M"].map(tf=>{
+  const item=patternRows[tf];
+  return tf+" "+(item?.bias||"WAIT");
+ }).join(" · ");
+ show("impactPatterns",p.status==="READY"?patternText:"INSUFFICIENT HISTORY");
+ show("impactPatternDetail",p.status==="READY"?"Consensus "+(p.bias||"INSUFFICIENT")+" · "+["5M","15M","30M"].map(tf=>(patternRows[tf]?.patterns||[]).map(x=>x.name).join(", ")||tf+" none").join(" | "):"Need at least 22 completed candles per timeframe");
+ const strongest=(c.strongestSectors||[]).slice(0,2).map(x=>x.sector+" +"+x.averageChangePct+"%");
+ const weakest=(c.weakestSectors||[]).slice(0,2).map(x=>x.sector+" "+x.averageChangePct+"%");
+ show("impactSectors",c.status==="LIVE"?strongest.join(" · ")||"No data":"PARTIAL / UNAVAILABLE");
+ show("impactSectorsDetail",c.status==="LIVE"?"Weakest: "+(weakest.join(" · ")||"—"):"Requires 40+ fresh stocks");
  const movers=rows=>Array.isArray(rows)&&rows.length?rows.slice(0,4).map(x=>x.name+" "+(x.changePct>0?"+":"")+x.changePct+"%").join(" · "):"No fresh component quotes";
  show("impactLeaders",movers(c.leaders));show("impactLaggards",movers(c.laggards));
  show("impactNewsStatus",n.status==="LIVE"?"NSE RSS · "+(n.matchedCount||0)+" MATCHED":"NSE RSS · UNAVAILABLE");
