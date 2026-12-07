@@ -49,6 +49,9 @@ test("NIFTY 50 breadth requires at least 40 fresh constituents before publishing
   assert.equal(result.unchanged, 10);
   assert.equal(result.bias, "BULLISH");
   assert.equal(result.membershipAsOf, "2026-10-28");
+  assert.ok(result.sectors.length >= 8);
+  assert.ok(result.strongestSectors.length <= 3);
+  assert.ok(result.weakestSectors.length <= 3);
   const partial = summarizeNifty50Constituents(rows.slice(0, 39), now);
   assert.equal(partial.status, "PARTIAL");
   assert.equal(partial.bias, "INSUFFICIENT");
@@ -66,6 +69,8 @@ test("stale or missing component quotes are not used to calculate breadth", () =
 test("option chain uses aggregate PCR and near-ATM OI changes", () => {
   const result = summarizeNiftyOptionChain(bullishOptions, now);
   assert.equal(result.status, "LIVE");
+  assert.equal(result.bias, "WARMING");
+  assert.equal(result.oi15m.status, "WARMING");
   const history = [{
     at: now - 15 * 60 * 1000,
     rows: [
@@ -182,4 +187,16 @@ test("mixed constituent and option context does not force a new direction", () =
   });
   assert.equal(result.bias, "BEARISH");
   assert.equal(result.agreement, "SUPPORTS_CORE");
+});
+
+
+test("15-minute option OI vote needs a snapshot near the 15-minute baseline", () => {
+  const staleHistory = [{
+    at: now - 25 * 60 * 1000,
+    rows: [{ type: "CE", strike: 25000, oi: 80 }, { type: "PE", strike: 25000, oi: 120 }]
+  }];
+  const result = summarizeNiftyOptionChain(bullishOptions, now, staleHistory, 25000);
+  assert.equal(result.status, "LIVE");
+  assert.equal(result.oi15m.status, "WARMING");
+  assert.equal(result.bias, "WARMING");
 });
