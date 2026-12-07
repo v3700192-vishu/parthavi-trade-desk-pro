@@ -450,7 +450,7 @@ function quoteIsRecent(value){
  const d=quoteDate(value);
  if(!d)return false;
  const age=Date.now()-d.getTime();
- return age>=-5*60*1000&&age<=4*24*60*60*1000;
+ return age>=-5*1000&&age<=30*1000;
 }
 function formatTime(value){
  if(!value)return "Time unavailable";
@@ -459,7 +459,7 @@ function formatTime(value){
 }
 function formatQuoteTime(value){
  const d=quoteDate(value);
- return !d||!quoteIsRecent(value)?"No recent quote":d.toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
+ return !d||!quoteIsRecent(value)?"No recent snapshot":d.toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
 }
 function formatRefreshTime(value){
  return new Date(value).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",day:"2-digit",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit",second:"2-digit",hour12:true})+" IST";
@@ -547,15 +547,15 @@ function render(data){
  $("f5").textContent=frameLabel(p.frames["5M"]);$("f15").textContent=frameLabel(p.frames["15M"]);$("f30").textContent=frameLabel(p.frames["30M"]);$("f60").textContent=frameLabel(p.frames["1H"]);
  $("priceLabel").textContent=live?"NIFTY LIVE PRICE":"NIFTY LAST CLOSE";
  $("price").textContent=(live?data.data.niftyQuote?.price:p.lastClosedPrice)??data.data.niftyQuote?.price??"—";
- $("priceTime").textContent=live?"Quote: "+formatTime(data.data.niftyQuote?.timestamp):"Candle close: "+formatTime(p.lastClosedAt);
+ $("priceTime").textContent=live?"Snapshot received: "+formatTime(data.data.niftyQuote?.timestamp):"Candle close: "+formatTime(p.lastClosedAt);
  const bankRecent=quoteIsRecent(data.data.bankQuote?.timestamp);
  $("bankLabel").textContent="BANK NIFTY "+(bankRecent?"LAST AVAILABLE":"DATA UNAVAILABLE");
  $("bank").textContent=bankRecent?(data.data.bankQuote?.price??"—"):"—";
- $("bankTime").textContent="Quote: "+formatQuoteTime(data.data.bankQuote?.timestamp);
+ $("bankTime").textContent="Snapshot: "+formatQuoteTime(data.data.bankQuote?.timestamp);
  const vixRecent=quoteIsRecent(data.data.vix?.timestamp);
  $("vixLabel").textContent="INDIA VIX "+(vixRecent?"LAST AVAILABLE":"DATA UNAVAILABLE");
  $("vix").textContent=vixRecent?(data.data.vix?.value??"—"):"—";
- $("vixTime").textContent="Quote: "+formatQuoteTime(data.data.vix?.timestamp);
+ $("vixTime").textContent="Snapshot: "+formatQuoteTime(data.data.vix?.timestamp);
  const lastLine=$("lastClosedLine");
  if(!live&&p.lastClosedAt){
    lastLine.textContent="LAST VALID NIFTY CANDLE · "+formatTime(p.lastClosedAt)+" · CLOSE "+Number(p.lastClosedPrice).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
