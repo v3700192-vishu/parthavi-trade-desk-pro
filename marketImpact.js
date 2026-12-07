@@ -85,8 +85,18 @@ function clamp(value, min = -1, max = 1) {
 function symbolKey(value) {
   return String(value || "").replace(/^NSE:/i, "").replace(/-EQ$/i, "").trim().toUpperCase();
 }
+function quoteSnapshotAgeSeconds(snapshotAt, now) {
+  const fetchedAtMs = typeof snapshotAt === "number" ? snapshotAt : Date.parse(snapshotAt);
+  return Number.isFinite(fetchedAtMs) ? (now - fetchedAtMs) / 1000 : null;
+}
+function quoteBelongsToCurrentUtcDay(tt, now) {
+  const numeric = finite(tt);
+  const markerMs = numeric !== null ? (numeric > 1e12 ? numeric : numeric * 1000) : Date.parse(tt);
+  if (!Number.isFinite(markerMs)) return false;
+  return new Date(markerMs).toISOString().slice(0, 10) === new Date(now).toISOString().slice(0, 10);
+}
 
-export function summarizeNifty50Constituents(rows, now = Date.now()) {
+export function summarizeNifty50Constituents(rows, now = Date.now(), snapshotAt = now) {
   const bySymbol = new Map();
   for (const row of Array.isArray(rows) ? rows : []) {
     const v = row?.v || {};
@@ -98,15 +108,17 @@ export function summarizeNifty50Constituents(rows, now = Date.now()) {
     const found = bySymbol.get(component.symbol.toUpperCase());
     if (!found || found.row?.s !== "ok") { staleSymbols.push(component.symbol); continue; }
     const changePct = finite(found.quote.chp), price = finite(found.quote.lp);
-    const quoteTime = finite(found.quote.tt);
-    const ageSec = quoteTime === null ? null : now / 1000 - quoteTime;
-    if (changePct === null || price === null || ageSec === null || ageSec < -5 || ageSec > MAX_QUOTE_AGE_SECONDS) {
+    // FYERS tt is a daily time marker, not a reliable per-tick timestamp.
+    // Use the receipt time of the complete quotes response for freshness.
+    if (changePct === null || price === null || snapshotAgeSec === null
+      || snapshotAgeSec < -5 || snapshotAgeSec > MAX_QUOTE_AGE_SECONDS
+      || !quoteBelongsToCurrentUtcDay(found.quote.tt, now)) {
       staleSymbols.push(component.symbol); continue;
     }
     fresh.push({
       symbol: component.symbol, name: component.name, sector: component.sector,
       price, changePct: round(changePct), volume: finite(found.quote.volume),
-      ageSec: round(Math.max(0, ageSec), 1)
+      ageSec: round(Math.max(0, snapshotAgeSec), 1)
     });
   }
   const advancers = fresh.filter(x => x.changePct > 0.05).length;
@@ -135,7 +147,7 @@ export function summarizeNifty50Constituents(rows, now = Date.now()) {
   }
   return {
     status, source: "FYERS_QUOTES", membershipAsOf: "2026-10-28",
-    total: NIFTY50_COMPONENTS.length, freshCount: fresh.length, staleCount: staleSymbols.length,
+    total: NIFTY50_COMPONENTS.length, freshCount: fresh.length, staleCount: staleSymbols.length, snapshotAgeSec: round(snapshotAgeSec, 1),
     advancers, decliners, unchanged, breadthScore: round(breadthScore, 3),
     breadthPct: round(breadthScore === null ? null : breadthScore * 100, 1), bias,
     leaders: sorted.slice(0, 5), laggards: sorted.slice(-5).reverse(),
@@ -144,8 +156,9 @@ export function summarizeNifty50Constituents(rows, now = Date.now()) {
   };
 }
 
-export function summarizeNiftySectorIndices(rows, now = Date.now()) {
+export function summarizeNiftySectorIndices(rows, now = Date.now(), snapshotAt = now) {
   const bySymbol = new Map();
+  const snapshotAgeSec = quoteSnapshotAgeSeconds(snapshotAt, now);
   for (const row of Array.isArray(rows) ? rows : []) {
     const v = row?.v || {};
     const key = symbolKey(row?.n || v.symbol);
@@ -157,15 +170,15 @@ export function summarizeNiftySectorIndices(rows, now = Date.now()) {
     if (!found || found.row?.s !== "ok") continue;
     const changePct = finite(found.quote.chp);
     const price = finite(found.quote.lp);
-    const quoteTime = finite(found.quote.tt);
-    const ageSec = quoteTime === null ? null : now / 1000 - quoteTime;
-    if (changePct === null || price === null || ageSec === null || ageSec < -5 || ageSec > MAX_QUOTE_AGE_SECONDS) continue;
+    if (changePct === null || price === null || snapshotAgeSec === null
+      || snapshotAgeSec < -5 || snapshotAgeSec > MAX_QUOTE_AGE_SECONDS
+      || !quoteBelongsToCurrentUtcDay(found.quote.tt, now)) continue;
     fresh.push({
       symbol: sector.symbol,
       name: sector.name,
       price,
       changePct: round(changePct),
-      ageSec: round(Math.max(0, ageSec), 1)
+      ageSec: round(Math.max(0, snapshotAgeSec), 1)
     });
   }
   const advancers = fresh.filter(x => x.changePct > 0.05).length;
@@ -428,11 +441,13 @@ export function buildMarketImpact({
   candles = [],
   candles15m = [],
   candles30m = [],
+  componentSnapshotFetchedAt = null,
   coreDirection = "WAIT",
   now = Date.now()
 } = {}) {
-  const constituents = summarizeNifty50Constituents(componentRows, now);
-  const sectorIndices = summarizeNiftySectorIndices(sectorIndexRows, now);
+  const componentSnapshotAt = componentSnapshotFetchedAt ?? now;
+  const constituents = summarizeNifty50Constituents(componentRows, now, componentSnapshotAt);
+  const sectorIndices = summarizeNiftySectorIndices(sectorIndexRows, now, componentSnapshotAt);
   const options = summarizeNiftyOptionChain(optionChainResponse, now, optionOiHistory, underlyingPrice);
   const news = parseNseCorporateNews(newsXml, now);
   const patternByTimeframe = {
@@ -440,12 +455,14 @@ export function buildMarketImpact({
     "15M": detectNiftyChartPatterns(candles15m),
     "30M": detectNiftyChartPatterns(candles30m)
   };
-  const patternBulls = Object.values(patternByTimeframe).filter(x => x.bias === "BULLISH").length;
-  const patternBears = Object.values(patternByTimeframe).filter(x => x.bias === "BEARISH").length;
-  const patternBias = patternBulls >= 2 && patternBears === 0 ? "BULLISH"
-    : patternBears >= 2 && patternBulls === 0 ? "BEARISH"
-    : patternBulls || patternBears ? "MIXED" : "INSUFFICIENT";
-  const patterns = { status: "READY", bias: patternBias, timeframes: patternByTimeframe };
+  const patternRows = Object.values(patternByTimeframe);
+  const patternsReady = patternRows.every(x => x.status === "READY");
+  const patternBias = !patternsReady ? "INSUFFICIENT"
+    : patternRows.every(x => x.bias === "BULLISH") ? "BULLISH"
+    : patternRows.every(x => x.bias === "BEARISH") ? "BEARISH"
+    : patternRows.some(x => ["BULLISH", "BEARISH", "MIXED"].includes(x.bias)) ? "MIXED"
+    : "INSUFFICIENT";
+  const patterns = { status: patternsReady ? "READY" : "PARTIAL", bias: patternBias, timeframes: patternByTimeframe };
 
   const votes = [];
   if (constituents.status === "LIVE" && ["BULLISH", "BEARISH"].includes(constituents.bias)) {
