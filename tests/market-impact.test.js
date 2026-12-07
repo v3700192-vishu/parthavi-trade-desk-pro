@@ -39,6 +39,14 @@ const bullishOptions = {
   }
 };
 
+test("sector quote universe includes oil and gas, private bank and consumer durables", () => {
+  const symbols = new Set(NIFTY_SECTOR_INDICES.map(x => x.symbol));
+  assert.ok(symbols.has("NIFTYOILANDGAS-INDEX"));
+  assert.ok(symbols.has("NIFTYPVTBANK-INDEX"));
+  assert.ok(symbols.has("NIFTYCONSRDURBL-INDEX"));
+  assert.equal(symbols.has("NIFTYOILGAS-INDEX"), false);
+});
+
 test("NIFTY 50 constituent universe contains exactly 50 unique symbols", () => {
   assert.equal(NIFTY50_COMPONENTS.length, 50);
   assert.equal(new Set(NIFTY50_COMPONENTS.map(x => x.symbol)).size, 50);
