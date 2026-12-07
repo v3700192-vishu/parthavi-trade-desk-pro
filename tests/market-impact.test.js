@@ -1,0 +1,165 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  NIFTY50_COMPONENTS,
+  summarizeNifty50Constituents,
+  summarizeNiftyOptionChain,
+  detectNiftyChartPatterns,
+  parseNseCorporateNews,
+  buildMarketImpact
+} from "../marketImpact.js";
+
+const now = Date.parse("2026-12-07T10:00:00Z");
+const makeRows = (change = 1, count = 50) => NIFTY50_COMPONENTS.slice(0, count).map((x, i) => ({
+  n: "NSE:" + x.symbol + "-EQ", s: "ok",
+  v: { symbol: "NSE:" + x.symbol + "-EQ", lp: 100 + i, chp: change, tt: String(now / 1000), volume: 10000 + i }
+}));
+const bullishOptions = {
+  s: "ok",
+  data: {
+    callOi: 1000, putOi: 1500,
+    expiryData: [{ date: "10-12-2026", expiry: String(now / 1000 + 86400) }],
+    optionsChain: [
+      { option_type: "", strike_price: -1, fp: 25000 },
+      { option_type: "CE", strike_price: 25000, oi: 100, oich: 20 },
+      { option_type: "PE", strike_price: 25000, oi: 160, oich: 40 },
+      { option_type: "CE", strike_price: 25100, oi: 120, oich: 10 },
+      { option_type: "PE", strike_price: 24900, oi: 130, oich: 15 }
+    ]
+  }
+};
+
+test("NIFTY 50 constituent universe contains exactly 50 unique symbols", () => {
+  assert.equal(NIFTY50_COMPONENTS.length, 50);
+  assert.equal(new Set(NIFTY50_COMPONENTS.map(x => x.symbol)).size, 50);
+  assert.ok(NIFTY50_COMPONENTS.some(x => x.symbol === "TMPV"));
+  assert.ok(NIFTY50_COMPONENTS.some(x => x.symbol === "M&M"));
+});
+
+test("NIFTY 50 breadth requires at least 40 fresh constituents before publishing bias", () => {
+  const rows = makeRows(0.8);
+  rows.slice(0, 32).forEach(x => { x.v.chp = 1.2; });
+  rows.slice(32, 40).forEach(x => { x.v.chp = -0.8; });
+  rows.slice(40).forEach(x => { x.v.chp = 0; });
+  const result = summarizeNifty50Constituents(rows, now);
+  assert.equal(result.status, "LIVE");
+  assert.equal(result.freshCount, 50);
+  assert.equal(result.advancers, 32);
+  assert.equal(result.decliners, 8);
+  assert.equal(result.unchanged, 10);
+  assert.equal(result.bias, "BULLISH");
+  assert.equal(result.membershipAsOf, "2026-10-28");
+  const partial = summarizeNifty50Constituents(rows.slice(0, 39), now);
+  assert.equal(partial.status, "PARTIAL");
+  assert.equal(partial.bias, "INSUFFICIENT");
+});
+
+test("stale or missing component quotes are not used to calculate breadth", () => {
+  const rows = makeRows(1);
+  rows[0].v.tt = String(now / 1000 - 600);
+  const result = summarizeNifty50Constituents(rows, now);
+  assert.equal(result.freshCount, 49);
+  assert.equal(result.staleCount, 1);
+  assert.equal(result.bias, "BULLISH");
+});
+
+test("option chain uses aggregate PCR and near-ATM OI changes", () => {
+  const result = summarizeNiftyOptionChain(bullishOptions, now);
+  assert.equal(result.status, "LIVE");
+  assert.equal(result.pcr, 1.5);
+  assert.equal(result.callOiChange, 30);
+  assert.equal(result.putOiChange, 55);
+  assert.equal(result.bias, "BULLISH");
+  assert.equal(result.atmStrike, 25000);
+});
+
+test("missing option-chain data stays unavailable rather than inventing PCR", () => {
+  const result = summarizeNiftyOptionChain(null, now);
+  assert.equal(result.status, "UNAVAILABLE");
+  assert.equal(result.pcr, undefined);
+});
+
+test("chart-pattern detector identifies completed-candle engulfing pattern", () => {
+  const candles = Array.from({ length: 20 }, (_, i) => ({
+    t: now / 1000 - (22 - i) * 300, o: 95, h: 100, l: 90, c: 96, v: 100
+  }));
+  candles.push({ t: now / 1000 - 600, o: 98, h: 99, l: 94, c: 96, v: 100 });
+  candles.push({ t: now / 1000 - 300, o: 95, h: 100, l: 94, c: 99, v: 100 });
+  const result = detectNiftyChartPatterns(candles);
+  assert.equal(result.status, "READY");
+  assert.ok(result.patterns.some(x => x.name === "Bullish engulfing"));
+  assert.equal(result.bias, "BULLISH");
+});
+
+test("NSE corporate news parser matches constituent and labels rule-based headline tone", () => {
+  const xml = [
+    "<rss><channel>",
+    "<item><title>ICICI Bank announces profit rises after strong quarter</title>",
+    "<link>https://www.nseindia.com/example/icici</link>",
+    "<description><![CDATA[Company update reports record profit.]]></description>",
+    "<pubDate>Mon, 07 Dec 2026 09:45:00 GMT</pubDate></item>",
+    "<item><title>HDFC Bank regulatory investigation update</title>",
+    "<link>https://www.nseindia.com/example/hdfc</link>",
+    "<description>Investigation by regulator disclosed.</description>",
+    "<pubDate>Mon, 07 Dec 2026 09:40:00 GMT</pubDate></item>",
+    "<item><title>Unrelated company announcement</title>",
+    "<link>https://www.nseindia.com/example/other</link>",
+    "<description>Nothing relevant.</description>",
+    "<pubDate>Mon, 07 Dec 2026 09:35:00 GMT</pubDate></item>",
+    "</channel></rss>"
+  ].join("");
+  const result = parseNseCorporateNews(xml, now);
+  assert.equal(result.status, "LIVE");
+  assert.equal(result.matchedCount, 2);
+  assert.equal(result.positiveCount, 1);
+  assert.equal(result.negativeCount, 1);
+  assert.equal(result.riskAlert, true);
+  assert.equal(result.headlines[0].symbol, "ICICIBANK");
+});
+
+test("news by itself cannot create a directional market-impact vote", () => {
+  const xml = [
+    "<rss><channel><item>",
+    "<title>ICICI Bank announces large order win</title>",
+    "<link>https://www.nseindia.com/example</link>",
+    "<description>New order received.</description>",
+    "<pubDate>Mon, 07 Dec 2026 09:45:00 GMT</pubDate>",
+    "</item></channel></rss>"
+  ].join("");
+  const result = buildMarketImpact({ newsXml: xml, coreDirection: "BULLISH", now });
+  assert.equal(result.bias, "INSUFFICIENT");
+  assert.equal(result.agreement, "NOT_AVAILABLE");
+  assert.equal(result.validation, "NOT_YET_BACKTESTED");
+  assert.equal(result.mode, "SHADOW_CONFIRMATION");
+});
+
+test("two agreeing live impact sources may support but do not override the core rule", () => {
+  const result = buildMarketImpact({
+    componentRows: makeRows(1), optionChainResponse: bullishOptions,
+    candles: [], coreDirection: "BULLISH", now
+  });
+  assert.equal(result.bias, "BULLISH");
+  assert.equal(result.agreement, "SUPPORTS_CORE");
+  assert.equal(result.mode, "SHADOW_CONFIRMATION");
+  assert.equal(result.validation, "NOT_YET_BACKTESTED");
+});
+
+test("mixed constituent and option context does not force a new direction", () => {
+  const rows = makeRows(-1);
+  const bearishOptions = {
+    s: "ok",
+    data: {
+      callOi: 1500, putOi: 1000,
+      optionsChain: [
+        { option_type: "CE", strike_price: 25000, oi: 200, oich: 60 },
+        { option_type: "PE", strike_price: 25000, oi: 100, oich: 10 }
+      ]
+    }
+  };
+  const result = buildMarketImpact({
+    componentRows: rows, optionChainResponse: bearishOptions,
+    coreDirection: "BEARISH", now
+  });
+  assert.equal(result.bias, "BEARISH");
+  assert.equal(result.agreement, "SUPPORTS_CORE");
+});
