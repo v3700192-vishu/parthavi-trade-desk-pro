@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildNiftyDirection, backtestNiftyDirection, normalizeCandles, aggregateCandles } from "./predictionEngine.js";
-import { NIFTY50_COMPONENTS, buildMarketImpact } from "./marketImpact.js";
+import { NIFTY50_COMPONENTS, NIFTY_SECTOR_INDICES, buildMarketImpact } from "./marketImpact.js";
 
 const __dirname=path.dirname(fileURLToPath(import.meta.url));
 const app=express();
@@ -94,7 +94,10 @@ const NSE_CORPORATE_RSS_URL="https://archives.nseindia.com/content/RSS/Online_an
 async function getNifty50Quotes(){
   return cached("nifty50-quotes",30*1000,async()=>{
     try{
-      const symbols=NIFTY50_COMPONENTS.map(item=>"NSE:"+item.symbol+"-EQ");
+      const symbols=[
+        ...NIFTY50_COMPONENTS.map(item=>"NSE:"+item.symbol+"-EQ"),
+        ...NIFTY_SECTOR_INDICES.map(item=>"NSE:"+item.symbol)
+      ];
       // FYERS Prime supports up to 1,000 symbols per POST quote request.
       const payload=await fyersPost("/data/quotes",{symbols});
       if(!Array.isArray(payload.d))throw new Error("FYERS_NIFTY50_QUOTES_RESPONSE_INVALID");
@@ -248,6 +251,7 @@ app.get("/api/prediction",async(req,res)=>{
     ]);
     const marketImpact=buildMarketImpact({
       componentRows:componentSnapshot.ok?componentSnapshot.rows:null,
+      sectorIndexRows:componentSnapshot.ok?componentSnapshot.rows:null,
       optionChainResponse:optionSnapshot.ok?optionSnapshot.body:null,
       newsXml:corporateNews.ok?corporateNews.xml:null,
       optionOiHistory:optionOiSnapshots,
