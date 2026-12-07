@@ -101,7 +101,7 @@ async function getNifty50Quotes(){
       // FYERS Prime supports up to 1,000 symbols per POST quote request.
       const payload=await fyersPost("/data/quotes",{symbols});
       if(!Array.isArray(payload.d))throw new Error("FYERS_NIFTY50_QUOTES_RESPONSE_INVALID");
-      return {ok:true,rows:payload.d};
+      return {ok:true,rows:payload.d,fetchedAt:new Date().toISOString()};
     }catch(error){
       return {ok:false,error:String(error.message||error).slice(0,160)};
     }
@@ -260,6 +260,7 @@ app.get("/api/prediction",async(req,res)=>{
       candles:niftyCandles,
       candles15m:aggregateCandles(niftyCandles,15),
       candles30m:aggregateCandles(niftyCandles,30),
+      componentSnapshotFetchedAt:componentSnapshot.ok?componentSnapshot.fetchedAt:null,
       coreDirection:prediction.direction,now
     });
     marketImpact.sources={
