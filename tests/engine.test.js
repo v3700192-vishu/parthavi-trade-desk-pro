@@ -96,7 +96,8 @@ test("uses last completed candle direction when quote is stale and labels it non
   const rows=candles();
   const validRows=normalizeCandles(rows,Infinity);
   const last=validRows.at(-1).t;
-  const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last-1000,lp:26000},now:(last+300)*1000});
+  const now=(last+300)*1000;
+  const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last-1000,lp:26000},quoteFetchedAt:now-120000,now});
   assert.equal(result.status,"LAST_CLOSED_DATA");
   assert.equal(result.lastClosedPrice,validRows.at(-1).c);
   assert.equal(result.quoteFresh,false);
@@ -106,12 +107,43 @@ test("uses last completed candle direction when quote is stale and labels it non
   assert.ok(result.reasons.includes("NIFTY_QUOTE_MISSING_OR_STALE"));
 });
 
+test("treats FYERS tt as a date marker and checks snapshot receipt time for freshness",()=>{
+  const rows=candles();
+  const last=normalizeCandles(rows,Infinity).at(-1).t;
+  const now=(last+300)*1000;
+  const dayMarker=Date.parse(new Date(now).toISOString().slice(0,10)+"T00:00:00Z")/1000;
+  const result=buildNiftyDirection({
+    niftyCandles:rows,niftyQuote:{tt:dayMarker,lp:27000},
+    quoteFetchedAt:now-1500,now
+  });
+  assert.equal(result.quoteFresh,true);
+  assert.equal(result.quoteDayCurrent,true);
+  assert.equal(result.quoteAgeSec,1.5);
+  assert.equal(result.signalReady,true);
+  assert.equal(result.status,"VERIFIED_FYERS_DATA");
+});
+
+test("blocks a fresh API snapshot when FYERS tt belongs to a prior UTC day",()=>{
+  const rows=candles();
+  const last=normalizeCandles(rows,Infinity).at(-1).t;
+  const now=(last+300)*1000;
+  const previousDay=Date.parse(new Date(now-86400000).toISOString().slice(0,10)+"T00:00:00Z")/1000;
+  const result=buildNiftyDirection({
+    niftyCandles:rows,niftyQuote:{tt:previousDay,lp:27000},
+    quoteFetchedAt:now-1000,now
+  });
+  assert.equal(result.quoteFresh,false);
+  assert.equal(result.quoteDayCurrent,false);
+  assert.equal(result.signalReady,false);
+  assert.equal(result.direction,"WAIT");
+});
+
 test("blocks live direction when the market session is closed even with a fresh quote",()=>{
   const rows=candles();
   const last=normalizeCandles(rows,Infinity).at(-1).t;
   const result=buildNiftyDirection({
     niftyCandles:rows,niftyQuote:{tt:last+300,lp:27000},
-    now:(last+300)*1000,marketSessionLikely:false
+    quoteFetchedAt:(last+300)*1000-1000,now:(last+300)*1000,marketSessionLikely:false
   });
   assert.equal(result.quoteFresh,true);
   assert.equal(result.signalReady,false);
@@ -124,7 +156,8 @@ test("blocks live direction when the market session is closed even with a fresh 
 test("requires completed multi-timeframe history and fresh quote",()=>{
   const rows=candles(1000,1);
   const last=normalizeCandles(rows,Infinity).at(-1).t;
-  const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last+300,lp:27000},now:(last+300)*1000});
+  const now=(last+300)*1000;
+  const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last+300,lp:27000},quoteFetchedAt:now-1000,now});
   assert.ok(["BULLISH","BEARISH","WAIT"].includes(result.direction));
   assert.equal(result.status,"VERIFIED_FYERS_DATA");
   assert.equal(result.signalReady,true);
