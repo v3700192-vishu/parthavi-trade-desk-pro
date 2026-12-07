@@ -242,9 +242,10 @@ app.get("/api/prediction",async(req,res)=>{
       getQuotes(),getHistory("NSE:NIFTY50-INDEX"),getHistory("NSE:NIFTYBANK-INDEX")
     ]);
     const now=Date.now();
+    const clock=istClock();
     const prediction=buildNiftyDirection({
       niftyCandles,bankCandles,niftyQuote:quotes.nifty,bankQuote:quotes.bank,
-      vixQuote:quotes.vix,now
+      vixQuote:quotes.vix,marketSessionLikely:clock.sessionLikely,now
     });
     const [componentSnapshot,optionSnapshot,corporateNews]=await Promise.all([
       getNifty50Quotes(),getNiftyOptionChain(),getNseCorporateNews()
@@ -271,7 +272,6 @@ app.get("/api/prediction",async(req,res)=>{
       optionChain:optionSnapshot.ok?null:optionSnapshot.error,
       corporateNews:corporateNews.ok?null:corporateNews.error
     };
-    const clock=istClock();
     res.json({
       ok:true,prediction,marketImpact,
       market:{sessionLikely:clock.sessionLikely,weekday:clock.weekday,istMinute:clock.minute},
