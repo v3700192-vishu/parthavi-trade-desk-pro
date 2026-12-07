@@ -100,7 +100,25 @@ test("uses last completed candle direction when quote is stale and labels it non
   assert.equal(result.status,"LAST_CLOSED_DATA");
   assert.equal(result.lastClosedPrice,validRows.at(-1).c);
   assert.equal(result.quoteFresh,false);
+  assert.equal(result.signalReady,false);
+  assert.equal(result.direction,"WAIT");
+  assert.equal(result.legacyDirection,"WAIT");
   assert.ok(result.reasons.includes("NIFTY_QUOTE_MISSING_OR_STALE"));
+});
+
+test("blocks live direction when the market session is closed even with a fresh quote",()=>{
+  const rows=candles();
+  const last=normalizeCandles(rows,Infinity).at(-1).t;
+  const result=buildNiftyDirection({
+    niftyCandles:rows,niftyQuote:{tt:last+300,lp:27000},
+    now:(last+300)*1000,marketSessionLikely:false
+  });
+  assert.equal(result.quoteFresh,true);
+  assert.equal(result.signalReady,false);
+  assert.equal(result.status,"MARKET_CLOSED");
+  assert.equal(result.direction,"WAIT");
+  assert.equal(result.legacyDirection,"WAIT");
+  assert.ok(result.reasons.includes("MARKET_SESSION_CLOSED"));
 });
 
 test("requires completed multi-timeframe history and fresh quote",()=>{
@@ -109,6 +127,8 @@ test("requires completed multi-timeframe history and fresh quote",()=>{
   const result=buildNiftyDirection({niftyCandles:rows,niftyQuote:{tt:last+300,lp:27000},now:(last+300)*1000});
   assert.ok(["BULLISH","BEARISH","WAIT"].includes(result.direction));
   assert.equal(result.status,"VERIFIED_FYERS_DATA");
+  assert.equal(result.signalReady,true);
+  assert.equal(result.marketSessionLikely,true);
   assert.equal(result.indicatorCount,30);
   assert.equal(result.indicators.length,30);
   assert.ok(result.indicatorCount===result.frames["5M"].indicatorCount);
