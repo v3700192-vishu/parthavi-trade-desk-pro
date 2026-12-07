@@ -27,10 +27,14 @@ const bullishOptions = {
     expiryData: [{ date: "10-12-2026", expiry: String(now / 1000 + 86400) }],
     optionsChain: [
       { option_type: "", strike_price: -1, fp: 25000 },
+      { option_type: "CE", strike_price: 24800, oi: 50, oich: 5 },
+      { option_type: "CE", strike_price: 24900, oi: 80, oich: 10 },
       { option_type: "CE", strike_price: 25000, oi: 100, oich: 20 },
-      { option_type: "PE", strike_price: 25000, oi: 160, oich: 40 },
       { option_type: "CE", strike_price: 25100, oi: 120, oich: 10 },
-      { option_type: "PE", strike_price: 24900, oi: 130, oich: 15 }
+      { option_type: "PE", strike_price: 24800, oi: 70, oich: 15 },
+      { option_type: "PE", strike_price: 24900, oi: 130, oich: 15 },
+      { option_type: "PE", strike_price: 25000, oi: 160, oich: 40 },
+      { option_type: "PE", strike_price: 25100, oi: 100, oich: 25 }
     ]
   }
 };
@@ -92,17 +96,21 @@ test("option chain uses aggregate PCR and near-ATM OI changes", () => {
   const history = [{
     at: now - 15 * 60 * 1000,
     rows: [
+      { type: "CE", strike: 24800, oi: 45 },
+      { type: "CE", strike: 24900, oi: 70 },
       { type: "CE", strike: 25000, oi: 80 },
-      { type: "PE", strike: 25000, oi: 120 },
       { type: "CE", strike: 25100, oi: 110 },
-      { type: "PE", strike: 24900, oi: 115 }
+      { type: "PE", strike: 24800, oi: 55 },
+      { type: "PE", strike: 24900, oi: 115 },
+      { type: "PE", strike: 25000, oi: 120 },
+      { type: "PE", strike: 25100, oi: 75 }
     ]
   }];
   const ready = summarizeNiftyOptionChain(bullishOptions, now, history, 25000);
   assert.equal(ready.globalPcr, 1.5);
-  assert.equal(ready.nearAtmPcr, 1.318);
-  assert.equal(ready.oi15m.callChange, 30);
-  assert.equal(ready.oi15m.putChange, 55);
+  assert.equal(ready.nearAtmPcr, 1.314);
+  assert.equal(ready.oi15m.callChange, 45);
+  assert.equal(ready.oi15m.putChange, 95);
   assert.equal(ready.bias, "BULLISH");
   assert.equal(ready.atmStrike, 25000);
 });
@@ -190,13 +198,26 @@ test("mixed constituent and option context does not force a new direction", () =
     data: {
       callOi: 1500, putOi: 1000,
       optionsChain: [
-        { option_type: "CE", strike_price: 25000, oi: 200, oich: 60 },
-        { option_type: "PE", strike_price: 25000, oi: 100, oich: 10 }
+        { option_type: "CE", strike_price: 24800, oi: 200, oich: 60 },
+        { option_type: "CE", strike_price: 24900, oi: 180, oich: 50 },
+        { option_type: "CE", strike_price: 25000, oi: 160, oich: 40 },
+        { option_type: "CE", strike_price: 25100, oi: 140, oich: 30 },
+        { option_type: "PE", strike_price: 24800, oi: 90, oich: 10 },
+        { option_type: "PE", strike_price: 24900, oi: 100, oich: 10 },
+        { option_type: "PE", strike_price: 25000, oi: 110, oich: 10 },
+        { option_type: "PE", strike_price: 25100, oi: 120, oich: 10 }
       ]
     }
   };
   const history = [{ at: now - 15 * 60 * 1000, rows: [
-    { type: "CE", strike: 25000, oi: 140 }, { type: "PE", strike: 25000, oi: 90 }
+    { type: "CE", strike: 24800, oi: 140 },
+    { type: "CE", strike: 24900, oi: 130 },
+    { type: "CE", strike: 25000, oi: 120 },
+    { type: "CE", strike: 25100, oi: 110 },
+    { type: "PE", strike: 24800, oi: 80 },
+    { type: "PE", strike: 24900, oi: 90 },
+    { type: "PE", strike: 25000, oi: 100 },
+    { type: "PE", strike: 25100, oi: 110 }
   ] }];
   const result = buildMarketImpact({
     componentRows: rows, optionChainResponse: bearishOptions,
