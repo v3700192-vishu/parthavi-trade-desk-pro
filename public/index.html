@@ -479,7 +479,14 @@ function renderMarketImpact(m){
  show("impactBreadthDetail",(c.freshCount??0)+"/"+(c.total??50)+" fresh · "+(c.unchanged??0)+" unchanged · breadth "+(c.breadthPct===null||c.breadthPct===undefined?"—":c.breadthPct+"%"));
  show("impactOption",o.status==="LIVE"?"ATM PCR "+(o.nearAtmPcr??"—"):"UNAVAILABLE");
  const oi15=o.oi15m||{};
- show("impactOptionDetail",o.status==="LIVE"?"15M OI "+(oi15.status==="READY"?"CE "+oi15.callChange+" · PE "+oi15.putChange:"BASELINE "+oi15.status)+" · ATM "+(o.atmStrike??"—")+" · "+(o.expiry||"—"):"FYERS option-chain feed unavailable");
+ const greek=(leg)=>{
+  const delta=leg?.delta,iv=leg?.iv;
+  return (Number.isFinite(Number(delta))?"Δ "+Number(delta).toFixed(2):"Δ —")+
+    " / "+(Number.isFinite(Number(iv))?"IV "+Number(iv).toFixed(1)+"%":"IV —");
+ };
+ const walls="CE wall "+(o.callWall?.strike??"—")+" · PE wall "+(o.putWall?.strike??"—");
+ const greekText=o.status==="LIVE"?"ATM CE "+greek(o.atmCallGreeks)+" · PE "+greek(o.atmPutGreeks):"";
+ show("impactOptionDetail",o.status==="LIVE"?"15M OI "+(oi15.status==="READY"?"CE "+oi15.callChange+" · PE "+oi15.putChange:"BASELINE "+oi15.status)+" · ATM "+(o.atmStrike??"—")+" · "+(o.expiry||"—")+" · "+walls+" · "+greekText:"FYERS option-chain feed unavailable");
  const patternRows=p.timeframes||{};
  const patternText=["5M","15M","30M"].map(tf=>{
   const item=patternRows[tf];
