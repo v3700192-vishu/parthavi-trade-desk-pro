@@ -431,7 +431,7 @@ export function strictAlignmentDirection(frames, key="score", highVolatility=fal
   return side30===1?"BULLISH":"BEARISH";
 }
 
-export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, bankQuote=null, vixQuote=null, marketSessionLikely=true, now=Date.now()}) {
+export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, bankQuote=null, vixQuote=null, quoteFetchedAt=null, marketSessionLikely=true, now=Date.now()}) {
   const nowSeconds=now/1000;
   const n5=normalizeCandles(niftyCandles,nowSeconds);
   const b5=normalizeCandles(bankCandles,nowSeconds);
@@ -441,13 +441,21 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
     "30M":metrics(aggregateCandles(n5,30)),
     "1H":metrics(aggregateCandles(n5,60))
   };
+  // FYERS Quotes API "tt" is documented as Today's time, not a reliable
+  // intraday last-trade timestamp. Use the server-side successful snapshot
+  // receipt time for freshness, and keep "tt" only as a same-UTC-day guard.
   const quoteTime=Number(niftyQuote?.tt||niftyQuote?.timestamp||0);
-  const quoteAgeRaw=quoteTime?nowSeconds-quoteTime:null;
+  const quoteDate=quoteTime>0?new Date(quoteTime*1000).toISOString().slice(0,10):null;
+  const todayUtc=new Date(now).toISOString().slice(0,10);
+  const quoteDayCurrent=quoteDate===todayUtc;
+  const fetchedAtMs=typeof quoteFetchedAt==="string"?Date.parse(quoteFetchedAt):Number(quoteFetchedAt);
+  const quoteAgeRaw=Number.isFinite(fetchedAtMs)&&fetchedAtMs>0?(now-fetchedAtMs)/1000:null;
   const quoteAgeSec=quoteAgeRaw===null?null:Number(Math.max(0,quoteAgeRaw).toFixed(1));
   const enough=Object.values(frames).every(Boolean)&&n5.length>=240;
-  const quoteFresh=quoteAgeRaw!==null&&quoteAgeRaw>=-5&&quoteAgeRaw<=90;
-  const bankTime=Number(bankQuote?.tt||bankQuote?.timestamp||0);
-  const bankFresh=bankTime>0&&bankTime<=nowSeconds+5&&nowSeconds-bankTime<=90;
+  const quotePrice=Number(niftyQuote?.lp);
+  const quoteFresh=quoteAgeRaw!==null&&quoteAgeRaw>=-5&&quoteAgeRaw<=15&&quoteDayCurrent&&Number.isFinite(quotePrice)&&quotePrice>0;
+  const bankPrice=Number(bankQuote?.lp);
+  const bankFresh=quoteFresh&&Number.isFinite(bankPrice)&&bankPrice>0;
   const vix=Number(vixQuote?.lp),vixChp=Number(vixQuote?.chp);
   const weights={"5M":0.15,"15M":0.25,"30M":0.35,"1H":0.25};
   let score=0,legacyScore=0,direction="WAIT",legacyDirection="WAIT",status="WAIT_DATA",signalReady=false;
@@ -480,7 +488,7 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
   }
   return {
     symbol:"NIFTY",direction,legacyDirection,status,score:Number(score.toFixed(3)),legacyScore:Number(legacyScore.toFixed(3)),
-    checkedAt:new Date(now).toISOString(),quoteAgeSec:quoteAgeSec===null?null:Number(quoteAgeSec.toFixed(1)),
+    checkedAt:new Date(now).toISOString(),quoteAgeSec:quoteAgeSec===null?null:Number(quoteAgeSec.toFixed(1)),quoteDate,quoteDayCurrent,
     lastClosedAt:n5.length?new Date((n5.at(-1).t+FIVE_MIN)*1000).toISOString():null,
     lastClosedPrice:n5.length?n5.at(-1).c:null,quoteFresh,signalReady,marketSessionLikely,candles5m:n5.length,frames,
     indicators:frames["5M"]?.indicators||[],indicatorCount:frames["5M"]?.indicatorCount||0,
