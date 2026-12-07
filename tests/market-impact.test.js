@@ -177,8 +177,14 @@ test("news by itself cannot create a directional market-impact vote", () => {
 
 test("two agreeing live impact sources may support but do not override the core rule", () => {
   const history = [{ at: now - 15 * 60 * 1000, rows: [
-    { type: "CE", strike: 25000, oi: 80 }, { type: "PE", strike: 25000, oi: 120 },
-    { type: "CE", strike: 25100, oi: 110 }, { type: "PE", strike: 24900, oi: 115 }
+    { type: "CE", strike: 24800, oi: 45 },
+    { type: "CE", strike: 24900, oi: 70 },
+    { type: "CE", strike: 25000, oi: 80 },
+    { type: "CE", strike: 25100, oi: 110 },
+    { type: "PE", strike: 24800, oi: 55 },
+    { type: "PE", strike: 24900, oi: 115 },
+    { type: "PE", strike: 25000, oi: 120 },
+    { type: "PE", strike: 25100, oi: 75 }
   ] }];
   const result = buildMarketImpact({
     componentRows: makeRows(1), optionChainResponse: bullishOptions,
