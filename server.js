@@ -245,7 +245,7 @@ app.get("/api/prediction",async(req,res)=>{
     const clock=istClock();
     const prediction=buildNiftyDirection({
       niftyCandles,bankCandles,niftyQuote:quotes.nifty,bankQuote:quotes.bank,
-      vixQuote:quotes.vix,marketSessionLikely:clock.sessionLikely,now
+      vixQuote:quotes.vix,quoteFetchedAt:quotes.fetchedAt,marketSessionLikely:clock.sessionLikely,now
     });
     const [componentSnapshot,optionSnapshot,corporateNews]=await Promise.all([
       getNifty50Quotes(),getNiftyOptionChain(),getNseCorporateNews()
@@ -275,9 +275,9 @@ app.get("/api/prediction",async(req,res)=>{
     res.json({
       ok:true,prediction,marketImpact,
       market:{sessionLikely:clock.sessionLikely,weekday:clock.weekday,istMinute:clock.minute},
-      data:{source:"FYERS_API_V3",niftyQuote:quotes.nifty?{price:quotes.nifty.lp,changePct:quotes.nifty.chp,timestamp:quotes.nifty.tt}:null,
-        bankQuote:quotes.bank?{price:quotes.bank.lp,changePct:quotes.bank.chp,timestamp:quotes.bank.tt}:null,
-        vix:quotes.vix?{value:quotes.vix.lp,changePct:quotes.vix.chp,timestamp:quotes.vix.tt}:null,
+      data:{source:"FYERS_API_V3",quoteFetchedAt:quotes.fetchedAt,niftyQuote:quotes.nifty?{price:quotes.nifty.lp,changePct:quotes.nifty.chp,timestamp:quotes.fetchedAt,exchangeTimestamp:quotes.nifty.tt}:null,
+        bankQuote:quotes.bank?{price:quotes.bank.lp,changePct:quotes.bank.chp,timestamp:quotes.fetchedAt,exchangeTimestamp:quotes.bank.tt}:null,
+        vix:quotes.vix?{value:quotes.vix.lp,changePct:quotes.vix.chp,timestamp:quotes.fetchedAt,exchangeTimestamp:quotes.vix.tt}:null,
         candles5m:niftyCandles.length}
     });
   }catch(error){
