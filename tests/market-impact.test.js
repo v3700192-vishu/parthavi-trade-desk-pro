@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   NIFTY50_COMPONENTS,
+  NIFTY_SECTOR_INDICES,
   summarizeNifty50Constituents,
+  summarizeNiftySectorIndices,
   summarizeNiftyOptionChain,
   detectNiftyChartPatterns,
   parseNseCorporateNews,
@@ -13,6 +15,10 @@ const now = Date.parse("2026-12-07T10:00:00Z");
 const makeRows = (change = 1, count = 50) => NIFTY50_COMPONENTS.slice(0, count).map((x, i) => ({
   n: "NSE:" + x.symbol + "-EQ", s: "ok",
   v: { symbol: "NSE:" + x.symbol + "-EQ", lp: 100 + i, chp: change, tt: String(now / 1000), volume: 10000 + i }
+}));
+const makeSectorRows = (change = 1) => NIFTY_SECTOR_INDICES.map((x, i) => ({
+  n: "NSE:" + x.symbol, s: "ok",
+  v: { symbol: "NSE:" + x.symbol, lp: 1000 + i, chp: change, tt: String(now / 1000) }
 }));
 const bullishOptions = {
   s: "ok",
@@ -64,6 +70,18 @@ test("stale or missing component quotes are not used to calculate breadth", () =
   assert.equal(result.freshCount, 49);
   assert.equal(result.staleCount, 1);
   assert.equal(result.bias, "BULLISH");
+});
+
+test("sector index breadth aggregates live NIFTY sector leaders and laggards", () => {
+  const result = summarizeNiftySectorIndices(makeSectorRows(0.8), now);
+  assert.equal(result.status, "LIVE");
+  assert.equal(result.freshCount, NIFTY_SECTOR_INDICES.length);
+  assert.equal(result.advancers, NIFTY_SECTOR_INDICES.length);
+  assert.equal(result.bias, "BULLISH");
+  assert.ok(result.leaders.length > 0);
+  const partial = summarizeNiftySectorIndices(makeSectorRows(-1).slice(0, 4), now);
+  assert.equal(partial.status, "UNAVAILABLE");
+  assert.equal(partial.bias, "INSUFFICIENT");
 });
 
 test("option chain uses aggregate PCR and near-ATM OI changes", () => {
