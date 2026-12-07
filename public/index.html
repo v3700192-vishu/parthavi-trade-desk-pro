@@ -474,7 +474,7 @@ function renderMarketImpact(m){
  const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
  if(!m){show("impactBias","UNAVAILABLE");show("impactAgreement","Market-impact response unavailable.");return;}
  show("impactBias",m.bias||"INSUFFICIENT");
- const c=m.constituents||{},o=m.options||{},p=m.patterns||{},n=m.news||{};
+ const c=m.constituents||{},si=m.sectorIndices||{},o=m.options||{},p=m.patterns||{},n=m.news||{};
  show("impactBreadth",c.status==="LIVE"||c.status==="PARTIAL"?(c.advancers+" UP · "+c.decliners+" DOWN"):"UNAVAILABLE");
  show("impactBreadthDetail",(c.freshCount??0)+"/"+(c.total??50)+" fresh · "+(c.unchanged??0)+" unchanged · breadth "+(c.breadthPct===null||c.breadthPct===undefined?"—":c.breadthPct+"%"));
  show("impactOption",o.status==="LIVE"?"ATM PCR "+(o.nearAtmPcr??"—"):"UNAVAILABLE");
@@ -487,10 +487,11 @@ function renderMarketImpact(m){
  }).join(" · ");
  show("impactPatterns",p.status==="READY"?patternText:"INSUFFICIENT HISTORY");
  show("impactPatternDetail",p.status==="READY"?"Consensus "+(p.bias||"INSUFFICIENT")+" · "+["5M","15M","30M"].map(tf=>(patternRows[tf]?.patterns||[]).map(x=>x.name).join(", ")||tf+" none").join(" | "):"Need at least 22 completed candles per timeframe");
- const strongest=(c.strongestSectors||[]).slice(0,2).map(x=>x.sector+" +"+x.averageChangePct+"%");
- const weakest=(c.weakestSectors||[]).slice(0,2).map(x=>x.sector+" "+x.averageChangePct+"%");
- show("impactSectors",c.status==="LIVE"?strongest.join(" · ")||"No data":"PARTIAL / UNAVAILABLE");
- show("impactSectorsDetail",c.status==="LIVE"?"Weakest: "+(weakest.join(" · ")||"—"):"Requires 40+ fresh stocks");
+ const strongest=(si.leaders||[]).slice(0,2).map(x=>x.name+" +"+x.changePct+"%");
+ const weakest=(si.laggards||[]).slice(0,2).map(x=>x.name+" "+x.changePct+"%");
+ const fallbackStrong=(c.strongestSectors||[]).slice(0,2).map(x=>x.sector+" +"+x.averageChangePct+"%");
+ show("impactSectors",si.status==="LIVE"?strongest.join(" · ")||"No data":c.status==="LIVE"?fallbackStrong.join(" · ")||"Stock-group view":"PARTIAL / UNAVAILABLE");
+ show("impactSectorsDetail",si.status==="LIVE"?"Sector index leaders · weakest: "+(weakest.join(" · ")||"—"):c.status==="LIVE"?"Approx. same-sector stock average; index quote unavailable":"Requires 40+ fresh NIFTY 50 stocks");
  const movers=rows=>Array.isArray(rows)&&rows.length?rows.slice(0,4).map(x=>x.name+" "+(x.changePct>0?"+":"")+x.changePct+"%").join(" · "):"No fresh component quotes";
  show("impactLeaders",movers(c.leaders));show("impactLaggards",movers(c.laggards));
  show("impactNewsStatus",n.status==="LIVE"?"NSE RSS · "+(n.matchedCount||0)+" MATCHED":"NSE RSS · UNAVAILABLE");
