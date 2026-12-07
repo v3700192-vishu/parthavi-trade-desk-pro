@@ -155,34 +155,107 @@ export function detectNiftyChartPatterns(candles) {
   };
 }
 
-export function summarizeNiftyOptionChain(response, now = Date.now()) {
+export function summarizeNiftyOptionChain(response, now = Date.now(), history = [], underlyingPrice = null) {
   const data = response?.data || response;
   const chain = Array.isArray(data?.optionsChain) ? data.optionsChain : [];
-  const callOi = finite(data?.callOi), putOi = finite(data?.putOi);
-  if (response?.ok === false || !chain.length || callOi === null || putOi === null || callOi <= 0 || putOi < 0) {
+  const globalCallOi = finite(data?.callOi), globalPutOi = finite(data?.putOi);
+  if (response?.ok === false || !chain.length || globalCallOi === null || globalPutOi === null || globalCallOi <= 0 || globalPutOi < 0) {
     return { status: "UNAVAILABLE", source: "FYERS_OPTION_CHAIN", bias: "INSUFFICIENT" };
   }
+
   const calls = chain.filter(x => String(x.option_type || "").toUpperCase() === "CE");
   const puts = chain.filter(x => String(x.option_type || "").toUpperCase() === "PE");
-  const callOiChange = calls.reduce((sum, item) => sum + (finite(item.oich) ?? 0), 0);
-  const putOiChange = puts.reduce((sum, item) => sum + (finite(item.oich) ?? 0), 0);
-  const pcr = putOi / callOi;
-  let bias = "MIXED", context = "Balanced / mixed near-ATM positioning";
-  if (pcr >= 1.15 && putOiChange > 0 && putOiChange >= callOiChange) {
-    bias = "BULLISH"; context = "Put OI is relatively heavier and increasing";
-  } else if (pcr <= 0.85 && callOiChange > 0 && callOiChange >= putOiChange) {
-    bias = "BEARISH"; context = "Call OI is relatively heavier and increasing";
-  }
   const underlying = chain.find(x => !x.option_type || Number(x.strike_price) === -1);
-  const futurePrice = finite(underlying?.fp);
-  const strikes = chain.filter(x => String(x.option_type || "").toUpperCase() === "CE").map(x => finite(x.strike_price)).filter(x => x !== null);
-  const atmStrike = futurePrice === null || !strikes.length ? null
-    : strikes.reduce((best, strike) => Math.abs(strike - futurePrice) < Math.abs(best - futurePrice) ? strike : best, strikes[0]);
+  const spot = finite(underlyingPrice) ?? finite(underlying?.fp);
+  const strikes = [...new Set(chain
+    .filter(x => ["CE", "PE"].includes(String(x.option_type || "").toUpperCase()))
+    .map(x => finite(x.strike_price))
+    .filter(x => x !== null))].sort((a,b)=>a-b);
+  const atmStrike = spot === null || !strikes.length ? null
+    : strikes.reduce((best, strike) => Math.abs(strike - spot) < Math.abs(best - spot) ? strike : best, strikes[0]);
+  const atmIndex = atmStrike === null ? -1 : strikes.indexOf(atmStrike);
+  const nearStrikes = atmIndex < 0 ? new Set(strikes) : new Set(strikes.slice(Math.max(0, atmIndex - 5), atmIndex + 6));
+  const nearCalls = calls.filter(x => nearStrikes.has(finite(x.strike_price)));
+  const nearPuts = puts.filter(x => nearStrikes.has(finite(x.strike_price)));
+  const sumField = (rows, key) => rows.reduce((sum, item) => sum + (finite(item[key]) ?? 0), 0);
+  const nearCallOi = sumField(nearCalls, "oi"), nearPutOi = sumField(nearPuts, "oi");
+  const nearCallOiChangeDaily = sumField(nearCalls, "oich"), nearPutOiChangeDaily = sumField(nearPuts, "oich");
+  const nearPcr = nearCallOi > 0 ? nearPutOi / nearCallOi : null;
+
+  const currentByKey = new Map();
+  for (const item of [...nearCalls, ...nearPuts]) {
+    const type = String(item.option_type || "").toUpperCase();
+    const strike = finite(item.strike_price);
+    const oi = finite(item.oi);
+    if (["CE", "PE"].includes(type) && strike !== null && oi !== null) currentByKey.set(type + ":" + strike, oi);
+  }
+
+  const targetTime = now - 15 * 60 * 1000;
+  const baseline = (Array.isArray(history) ? history : [])
+    .filter(x => Number(x?.at) <= targetTime && Number(x?.at) >= targetTime - 3 * 60 * 1000)
+    .sort((a,b)=>Number(b.at)-Number(a.at))[0] || null;
+  let oi15m = { status: "WARMING", sampleAgeMinutes: null, callChange: null, putChange: null };
+  if (baseline && Array.isArray(baseline.rows)) {
+    const previous = new Map(baseline.rows.map(x => [String(x.type) + ":" + String(x.strike), finite(x.oi)]));
+    let callChange = 0, putChange = 0, matched = 0;
+    for (const [key, oi] of currentByKey) {
+      if (!previous.has(key) || previous.get(key) === null) continue;
+      const delta = oi - previous.get(key);
+      if (key.startsWith("CE:")) callChange += delta;
+      else putChange += delta;
+      matched++;
+    }
+    if (matched >= 8) {
+      oi15m = {
+        status: "READY",
+        sampleAgeMinutes: round((now - Number(baseline.at)) / 60000, 1),
+        matchedContracts: matched,
+        callChange,
+        putChange
+      };
+    } else {
+      oi15m = { ...oi15m, status: "INSUFFICIENT_OVERLAP", matchedContracts: matched };
+    }
+  }
+
+  const atmCall = atmStrike === null ? null : calls.find(x => Number(x.strike_price) === atmStrike);
+  const atmPut = atmStrike === null ? null : puts.find(x => Number(x.strike_price) === atmStrike);
+  const callWall = calls.filter(x => finite(x.oi) !== null).sort((a,b)=>Number(b.oi)-Number(a.oi))[0] || null;
+  const putWall = puts.filter(x => finite(x.oi) !== null).sort((a,b)=>Number(b.oi)-Number(a.oi))[0] || null;
+  let bias = "WARMING";
+  let context = "Waiting for a full 15-minute option OI comparison";
+  if (oi15m.status === "READY" && nearPcr !== null) {
+    if (nearPcr >= 1.15 && oi15m.putChange > 0 && oi15m.putChange > oi15m.callChange) {
+      bias = "BULLISH"; context = "Near-ATM put OI added faster than call OI over 15 minutes";
+    } else if (nearPcr <= 0.85 && oi15m.callChange > 0 && oi15m.callChange > oi15m.putChange) {
+      bias = "BEARISH"; context = "Near-ATM call OI added faster than put OI over 15 minutes";
+    } else {
+      bias = "MIXED"; context = "Near-ATM PCR and 15-minute OI changes do not confirm one direction";
+    }
+  }
+
   return {
-    status: "LIVE", source: "FYERS_OPTION_CHAIN", sampledAt: new Date(now).toISOString(),
-    expiry: data?.expiryData?.[0]?.date || null, strikeCount: new Set(strikes).size,
-    callOi, putOi, pcr: round(pcr, 3), callOiChange, putOiChange,
-    atmStrike, bias, context
+    status: "LIVE",
+    source: "FYERS_OPTION_CHAIN",
+    sampledAt: new Date(now).toISOString(),
+    expiry: data?.expiryData?.[0]?.date || null,
+    strikeCount: strikes.length,
+    globalCallOi,
+    globalPutOi,
+    globalPcr: round(globalPutOi / globalCallOi, 3),
+    nearAtmCallOi: nearCallOi,
+    nearAtmPutOi: nearPutOi,
+    nearAtmPcr: round(nearPcr, 3),
+    nearAtmCallOiChangeDaily,
+    nearAtmPutOiChangeDaily,
+    oi15m,
+    atmStrike,
+    atmCallGreeks: atmCall?.greeks || null,
+    atmPutGreeks: atmPut?.greeks || null,
+    callWall: callWall ? { strike: Number(callWall.strike_price), oi: finite(callWall.oi) } : null,
+    putWall: putWall ? { strike: Number(putWall.strike_price), oi: finite(putWall.oi) } : null,
+    bias,
+    context
   };
 }
 
@@ -265,22 +338,41 @@ export function parseNseCorporateNews(xml, now = Date.now()) {
 }
 
 export function buildMarketImpact({
-  componentRows = null, optionChainResponse = null, newsXml = null,
-  candles = [], coreDirection = "WAIT", now = Date.now()
+  componentRows = null,
+  optionChainResponse = null,
+  optionOiHistory = [],
+  underlyingPrice = null,
+  newsXml = null,
+  candles = [],
+  candles15m = [],
+  candles30m = [],
+  coreDirection = "WAIT",
+  now = Date.now()
 } = {}) {
   const constituents = summarizeNifty50Constituents(componentRows, now);
-  const options = summarizeNiftyOptionChain(optionChainResponse, now);
+  const options = summarizeNiftyOptionChain(optionChainResponse, now, optionOiHistory, underlyingPrice);
   const news = parseNseCorporateNews(newsXml, now);
-  const patterns = detectNiftyChartPatterns(candles);
+  const patternByTimeframe = {
+    "5M": detectNiftyChartPatterns(candles),
+    "15M": detectNiftyChartPatterns(candles15m),
+    "30M": detectNiftyChartPatterns(candles30m)
+  };
+  const patternBulls = Object.values(patternByTimeframe).filter(x => x.bias === "BULLISH").length;
+  const patternBears = Object.values(patternByTimeframe).filter(x => x.bias === "BEARISH").length;
+  const patternBias = patternBulls >= 2 && patternBears === 0 ? "BULLISH"
+    : patternBears >= 2 && patternBulls === 0 ? "BEARISH"
+    : patternBulls || patternBears ? "MIXED" : "INSUFFICIENT";
+  const patterns = { status: "READY", bias: patternBias, timeframes: patternByTimeframe };
+
   const votes = [];
-  if (["LIVE", "PARTIAL"].includes(constituents.status) && ["BULLISH", "BEARISH"].includes(constituents.bias)) {
+  if (constituents.status === "LIVE" && ["BULLISH", "BEARISH"].includes(constituents.bias)) {
     votes.push({ source: "NIFTY50_BREADTH", bias: constituents.bias });
   }
-  if (options.status === "LIVE" && ["BULLISH", "BEARISH"].includes(options.bias)) {
-    votes.push({ source: "NEAR_ATM_OPTION_OI", bias: options.bias });
+  if (options.status === "LIVE" && options.oi15m?.status === "READY" && ["BULLISH", "BEARISH"].includes(options.bias)) {
+    votes.push({ source: "NEAR_ATM_15M_OPTION_OI", bias: options.bias });
   }
-  if (patterns.status === "READY" && ["BULLISH", "BEARISH"].includes(patterns.bias)) {
-    votes.push({ source: "NIFTY_CHART_PATTERN", bias: patterns.bias });
+  if (["BULLISH", "BEARISH"].includes(patterns.bias)) {
+    votes.push({ source: "NIFTY_MULTI_TF_CHART_PATTERN", bias: patterns.bias });
   }
   const bullishVotes = votes.filter(x => x.bias === "BULLISH").length;
   const bearishVotes = votes.filter(x => x.bias === "BEARISH").length;
@@ -288,15 +380,24 @@ export function buildMarketImpact({
   if (bullishVotes >= 2 && bearishVotes === 0) bias = "BULLISH";
   else if (bearishVotes >= 2 && bullishVotes === 0) bias = "BEARISH";
   else if (bullishVotes || bearishVotes) bias = "MIXED";
+
   let agreement = "NOT_AVAILABLE";
   if (bias === "BULLISH" || bias === "BEARISH") {
     agreement = coreDirection === bias ? "SUPPORTS_CORE"
       : ["BULLISH", "BEARISH"].includes(coreDirection) ? "CONFLICTS_CORE" : "CORE_WAIT";
   } else if (bullishVotes && bearishVotes) agreement = "MIXED";
+
   return {
-    mode: "SHADOW_CONFIRMATION", validation: "NOT_YET_BACKTESTED",
-    asOf: new Date(now).toISOString(), bias, agreement, votes,
-    constituents, options, news, patterns,
-    note: "Impact modules are displayed for comparison only. They do not change the core 30M/15M/5M direction until out-of-sample validation is completed."
+    mode: "SHADOW_CONFIRMATION",
+    validation: "NOT_YET_BACKTESTED",
+    asOf: new Date(now).toISOString(),
+    bias,
+    agreement,
+    votes,
+    constituents,
+    options,
+    news,
+    patterns,
+    note: "Prime market-impact modules are displayed for comparison only. News is rule-classified; option OI requires a matched 15-minute snapshot. No module changes the core 30M/15M/5M direction until out-of-sample validation is completed."
   };
 }
