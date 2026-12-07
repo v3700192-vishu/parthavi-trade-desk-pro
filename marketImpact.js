@@ -63,11 +63,12 @@ export const NIFTY_SECTOR_INDICES = Object.freeze([
   { symbol: "NIFTYIT-INDEX", name: "Nifty IT" },
   { symbol: "NIFTYMEDIA-INDEX", name: "Nifty Media" },
   { symbol: "NIFTYMETAL-INDEX", name: "Nifty Metal" },
-  { symbol: "NIFTYOILGAS-INDEX", name: "Nifty Oil & Gas" },
+  { symbol: "NIFTYOILANDGAS-INDEX", name: "Nifty Oil & Gas" },
   { symbol: "NIFTYPHARMA-INDEX", name: "Nifty Pharma" },
-  { symbol: "NIFTYPOWER-INDEX", name: "Nifty Power" },
   { symbol: "NIFTYPSUBANK-INDEX", name: "Nifty PSU Bank" },
-  { symbol: "NIFTYREALTY-INDEX", name: "Nifty Realty" }
+  { symbol: "NIFTYPVTBANK-INDEX", name: "Nifty Private Bank" },
+  { symbol: "NIFTYREALTY-INDEX", name: "Nifty Realty" },
+  { symbol: "NIFTYCONSRDURBL-INDEX", name: "Nifty Consumer Durables" }
 ]);
 
 function finite(value) {
