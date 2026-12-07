@@ -75,13 +75,27 @@ test("NIFTY 50 breadth requires at least 40 fresh constituents before publishing
   assert.equal(partial.bias, "INSUFFICIENT");
 });
 
-test("stale or missing component quotes are not used to calculate breadth", () => {
+test("stale component quote snapshots are not used to calculate breadth", () => {
   const rows = makeRows(1);
-  rows[0].v.tt = String(now / 1000 - 600);
-  const result = summarizeNifty50Constituents(rows, now);
-  assert.equal(result.freshCount, 49);
-  assert.equal(result.staleCount, 1);
-  assert.equal(result.bias, "BULLISH");
+  const result = summarizeNifty50Constituents(rows, now, now - 600_000);
+  assert.equal(result.freshCount, 0);
+  assert.equal(result.staleCount, 50);
+  assert.equal(result.bias, "INSUFFICIENT");
+});
+
+test("FYERS daily tt marker is not treated as a per-second quote timestamp", () => {
+  const rows = makeRows(1);
+  const todayMarker = Date.parse("2026-12-07T00:00:00Z") / 1000;
+  rows.forEach(row => { row.v.tt = String(todayMarker); });
+  const freshSnapshot = summarizeNifty50Constituents(rows, now, now - 10_000);
+  assert.equal(freshSnapshot.freshCount, 50);
+  assert.equal(freshSnapshot.snapshotAgeSec, 10);
+
+  const priorDayMarker = Date.parse("2026-12-06T00:00:00Z") / 1000;
+  rows.forEach(row => { row.v.tt = String(priorDayMarker); });
+  const priorDay = summarizeNifty50Constituents(rows, now, now - 10_000);
+  assert.equal(priorDay.freshCount, 0);
+  assert.equal(priorDay.bias, "INSUFFICIENT");
 });
 
 test("sector index breadth aggregates live NIFTY sector leaders and laggards", () => {
@@ -139,6 +153,25 @@ test("chart-pattern detector identifies completed-candle engulfing pattern", () 
   assert.equal(result.status, "READY");
   assert.ok(result.patterns.some(x => x.name === "Bullish engulfing"));
   assert.equal(result.bias, "BULLISH");
+});
+
+test("chart-pattern consensus requires 5M, 15M and 30M to agree", () => {
+  const base = Array.from({ length: 22 }, (_, i) => ({
+    t: now / 1000 - (22 - i) * 300, o: 95, h: 100, l: 90, c: 96, v: 100
+  }));
+  const bullish = base.map(x => ({ ...x }));
+  bullish[bullish.length - 1] = {
+    t: now / 1000 - 300, o: 99, h: 103, l: 98, c: 102, v: 150
+  };
+  const result = buildMarketImpact({
+    candles: base, candles15m: bullish, candles30m: bullish,
+    coreDirection: "WAIT", now
+  });
+  assert.equal(result.patterns.timeframes["5M"].bias, "MIXED");
+  assert.equal(result.patterns.timeframes["15M"].bias, "BULLISH");
+  assert.equal(result.patterns.timeframes["30M"].bias, "BULLISH");
+  assert.equal(result.patterns.bias, "MIXED");
+  assert.equal(result.votes.some(x => x.source === "NIFTY_MULTI_TF_CHART_PATTERN"), false);
 });
 
 test("NSE corporate news parser matches constituent and labels rule-based headline tone", () => {
