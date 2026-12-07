@@ -98,6 +98,18 @@ export function summarizeNifty50Constituents(rows, now = Date.now()) {
   const breadthScore = fresh.length ? (advancers - decliners) / fresh.length : null;
   const status = fresh.length >= 40 ? "LIVE" : fresh.length >= 25 ? "PARTIAL" : fresh.length ? "STALE" : "UNAVAILABLE";
   const sorted = [...fresh].sort((a, b) => b.changePct - a.changePct);
+  const sectorMap = new Map();
+  for (const stock of fresh) {
+    if (!sectorMap.has(stock.sector)) sectorMap.set(stock.sector, []);
+    sectorMap.get(stock.sector).push(stock);
+  }
+  const sectors = [...sectorMap.entries()].map(([sector, stocks]) => ({
+    sector,
+    averageChangePct: round(stocks.reduce((sum, x) => sum + x.changePct, 0) / stocks.length, 2),
+    advancers: stocks.filter(x => x.changePct > 0.05).length,
+    decliners: stocks.filter(x => x.changePct < -0.05).length,
+    stockCount: stocks.length
+  })).sort((a, b) => b.averageChangePct - a.averageChangePct);
   let bias = "INSUFFICIENT";
   if (fresh.length >= 40 && breadthScore !== null) {
     if (breadthScore >= 0.20) bias = "BULLISH";
@@ -109,7 +121,9 @@ export function summarizeNifty50Constituents(rows, now = Date.now()) {
     total: NIFTY50_COMPONENTS.length, freshCount: fresh.length, staleCount: staleSymbols.length,
     advancers, decliners, unchanged, breadthScore: round(breadthScore, 3),
     breadthPct: round(breadthScore === null ? null : breadthScore * 100, 1), bias,
-    leaders: sorted.slice(0, 5), laggards: sorted.slice(-5).reverse()
+    leaders: sorted.slice(0, 5), laggards: sorted.slice(-5).reverse(),
+    sectors, strongestSectors: sectors.slice(0, 3),
+    weakestSectors: sectors.slice(-3).reverse()
   };
 }
 
