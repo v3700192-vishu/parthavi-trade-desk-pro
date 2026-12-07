@@ -66,17 +66,28 @@ test("stale or missing component quotes are not used to calculate breadth", () =
 test("option chain uses aggregate PCR and near-ATM OI changes", () => {
   const result = summarizeNiftyOptionChain(bullishOptions, now);
   assert.equal(result.status, "LIVE");
-  assert.equal(result.pcr, 1.5);
-  assert.equal(result.callOiChange, 30);
-  assert.equal(result.putOiChange, 55);
-  assert.equal(result.bias, "BULLISH");
-  assert.equal(result.atmStrike, 25000);
+  const history = [{
+    at: now - 15 * 60 * 1000,
+    rows: [
+      { type: "CE", strike: 25000, oi: 80 },
+      { type: "PE", strike: 25000, oi: 120 },
+      { type: "CE", strike: 25100, oi: 110 },
+      { type: "PE", strike: 24900, oi: 115 }
+    ]
+  }];
+  const ready = summarizeNiftyOptionChain(bullishOptions, now, history, 25000);
+  assert.equal(ready.globalPcr, 1.5);
+  assert.equal(ready.nearAtmPcr, 290 / 220);
+  assert.equal(ready.oi15m.callChange, 30);
+  assert.equal(ready.oi15m.putChange, 55);
+  assert.equal(ready.bias, "BULLISH");
+  assert.equal(ready.atmStrike, 25000);
 });
 
 test("missing option-chain data stays unavailable rather than inventing PCR", () => {
   const result = summarizeNiftyOptionChain(null, now);
   assert.equal(result.status, "UNAVAILABLE");
-  assert.equal(result.pcr, undefined);
+  assert.equal(result.globalPcr, undefined);
 });
 
 test("chart-pattern detector identifies completed-candle engulfing pattern", () => {
@@ -134,9 +145,14 @@ test("news by itself cannot create a directional market-impact vote", () => {
 });
 
 test("two agreeing live impact sources may support but do not override the core rule", () => {
+  const history = [{ at: now - 15 * 60 * 1000, rows: [
+    { type: "CE", strike: 25000, oi: 80 }, { type: "PE", strike: 25000, oi: 120 },
+    { type: "CE", strike: 25100, oi: 110 }, { type: "PE", strike: 24900, oi: 115 }
+  ] }];
   const result = buildMarketImpact({
     componentRows: makeRows(1), optionChainResponse: bullishOptions,
-    candles: [], coreDirection: "BULLISH", now
+    optionOiHistory: history, underlyingPrice: 25000,
+    candles: [], candles15m: [], candles30m: [], coreDirection: "BULLISH", now
   });
   assert.equal(result.bias, "BULLISH");
   assert.equal(result.agreement, "SUPPORTS_CORE");
@@ -156,8 +172,12 @@ test("mixed constituent and option context does not force a new direction", () =
       ]
     }
   };
+  const history = [{ at: now - 15 * 60 * 1000, rows: [
+    { type: "CE", strike: 25000, oi: 140 }, { type: "PE", strike: 25000, oi: 90 }
+  ] }];
   const result = buildMarketImpact({
     componentRows: rows, optionChainResponse: bearishOptions,
+    optionOiHistory: history, underlyingPrice: 25000,
     coreDirection: "BEARISH", now
   });
   assert.equal(result.bias, "BEARISH");
