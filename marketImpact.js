@@ -104,6 +104,7 @@ export function summarizeNifty50Constituents(rows, now = Date.now(), snapshotAt 
     if (key) bySymbol.set(key, { row, quote: v });
   }
   const fresh = [], staleSymbols = [];
+  const snapshotAgeSec = quoteSnapshotAgeSeconds(snapshotAt, now);
   for (const component of NIFTY50_COMPONENTS) {
     const found = bySymbol.get(component.symbol.toUpperCase());
     if (!found || found.row?.s !== "ok") { staleSymbols.push(component.symbol); continue; }
