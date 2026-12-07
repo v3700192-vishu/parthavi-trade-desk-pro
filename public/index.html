@@ -92,6 +92,33 @@ body{padding:0!important;color:#fff8f4!important;background:radial-gradient(2px 
 
 .rule-note{margin:11px 0 0;padding:11px 13px;border:1px solid rgba(255,213,46,.24);border-radius:11px;background:rgba(8,2,5,.3);color:#ffe9a2;font-size:9px;line-height:1.55;font-weight:900;letter-spacing:.07em;text-align:center}
 @media(max-width:600px){.rule-note{font-size:8px;padding:10px}}
+
+.impact-panel{margin:18px 0 20px;padding:20px;border:1px solid rgba(255,213,46,.3);border-radius:20px;background:linear-gradient(145deg,rgba(40,12,20,.96),rgba(16,7,12,.98));box-shadow:0 12px 32px rgba(0,0,0,.24)}
+.impact-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:14px}
+.impact-kicker{font-size:9px;font-weight:950;letter-spacing:.18em;color:#ffe36b}
+.impact-head h2{margin:5px 0;color:#fff;font-size:21px;letter-spacing:-.03em}
+.impact-head p{margin:4px 0 0;color:#c9b6bf;font-size:10px;line-height:1.5}
+.impact-bias{flex:0 0 auto;border:1px solid rgba(255,213,46,.36);border-radius:99px;padding:8px 11px;color:#ffe68a;background:#26101a;font-size:9px;font-weight:950;letter-spacing:.08em}
+.impact-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.impact-cell{min-width:0;border:1px solid rgba(255,213,46,.16);border-radius:12px;padding:12px;background:rgba(5,3,7,.34)}
+.impact-cell span{display:block;color:#cdbbc2;font-size:8px;font-weight:950;letter-spacing:.12em}
+.impact-cell strong{display:block;color:#fff0a1;font-size:16px;margin-top:7px;overflow-wrap:anywhere}
+.impact-cell small{display:block;color:#bfaeb5;font-size:9px;margin-top:5px;line-height:1.45;overflow-wrap:anywhere}
+.impact-lists{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:10px}
+.impact-list{min-width:0;border:1px solid rgba(255,213,46,.13);border-radius:12px;padding:11px;background:rgba(5,3,7,.25)}
+.impact-list h3{margin:0 0 7px;color:#ffe9a2;font-size:9px;letter-spacing:.1em}
+.impact-list p{margin:0;color:#cdbbc2;font-size:9px;line-height:1.7;overflow-wrap:anywhere}
+.impact-news{margin-top:10px;border:1px solid rgba(255,213,46,.13);border-radius:12px;padding:12px;background:rgba(5,3,7,.25)}
+.impact-news-head{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.impact-news-head h3{margin:0;color:#ffe9a2;font-size:9px;letter-spacing:.1em}
+.impact-news-head span{color:#bfaeb5;font-size:8px}
+.impact-headlines{display:grid;gap:8px;margin-top:9px}
+.impact-headline{padding-top:8px;border-top:1px solid rgba(255,213,46,.10);font-size:10px;line-height:1.45;color:#f3e8ec;overflow-wrap:anywhere}
+.impact-headline a{color:#ffe9a2;text-decoration:none}
+.impact-headline small{display:block;margin-top:3px;color:#bfaeb5;font-size:8px}
+.impact-disclaimer{margin:11px 0 0;color:#c0adb4;font-size:8px;line-height:1.65;text-align:center}
+@media(max-width:600px){.impact-panel{padding:15px}.impact-head h2{font-size:18px}.impact-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.impact-cell{padding:10px 8px}.impact-cell strong{font-size:14px}.impact-lists{gap:7px}.impact-list{padding:9px}.impact-head{gap:7px}.impact-bias{font-size:7px;padding:7px}}
+
 </style>
 </head>
 <body>
@@ -360,6 +387,27 @@ AAZlTIhgAA==
 <div><span id="vixLabel">INDIA VIX LAST QUOTE</span><strong id="vix">—</strong><small id="vixTime" class="meta-time">Waiting for quote</small></div>
 </div>
 </section>
+<section class="impact-panel" aria-labelledby="impactTitle">
+ <div class="impact-head">
+  <div><div class="impact-kicker">MARKET IMPACT · SHADOW CONFIRMATION</div><h2 id="impactTitle">NIFTY Influencing Factors</h2><p>Constituent breadth · Option-chain positioning · Chart patterns · NSE corporate disclosures</p></div>
+  <span id="impactBias" class="impact-bias">INSUFFICIENT</span>
+ </div>
+ <div class="impact-grid">
+  <div class="impact-cell"><span>NIFTY 50 BREADTH</span><strong id="impactBreadth">Waiting</strong><small id="impactBreadthDetail">50-stock quote snapshot required</small></div>
+  <div class="impact-cell"><span>NEAR-ATM OPTION CHAIN</span><strong id="impactOption">Waiting</strong><small id="impactOptionDetail">PCR and CE/PE OI change</small></div>
+  <div class="impact-cell"><span>NIFTY CHART PATTERNS</span><strong id="impactPatterns">Waiting</strong><small id="impactPatternDetail">Completed 5-minute candles</small></div>
+ </div>
+ <div class="impact-lists">
+  <div class="impact-list"><h3>TOP NIFTY 50 GAINERS</h3><p id="impactLeaders">Waiting for live quotes</p></div>
+  <div class="impact-list"><h3>TOP NIFTY 50 LAGGARDS</h3><p id="impactLaggards">Waiting for live quotes</p></div>
+ </div>
+ <div class="impact-news">
+  <div class="impact-news-head"><h3>NIFTY 50 CORPORATE DISCLOSURES</h3><span id="impactNewsStatus">NSE RSS · WAITING</span></div>
+  <div id="impactHeadlines" class="impact-headlines"><div class="impact-headline">News will appear when the NSE feed is reachable.</div></div>
+ </div>
+ <p id="impactAgreement" class="impact-disclaimer">External sources are not yet verified.</p>
+ <p id="impactValidation" class="impact-disclaimer">Shadow mode only · no extra probability is claimed · the strict 30M / 15M / 5M core signal remains unchanged until separate out-of-sample validation.</p>
+</section>
 <section class="backtest-panel" aria-labelledby="backtestTitle">
  <div class="backtest-head">
   <div><div class="backtest-kicker">HISTORICAL VALIDATION</div><h2 id="backtestTitle">NIFTY Blind Test</h2><p>Strict 30M / 15M / 5M alignment · 15M and 30M holdout windows · completed 5-minute candles</p></div>
@@ -421,6 +469,50 @@ function updateLiveClock(){
 function showLastRefresh(){
  $("lastUpdated").textContent="LAST PREDICTION REFRESH · "+formatRefreshTime(Date.now());
 }
+function renderMarketImpact(m){
+ const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
+ if(!m){show("impactBias","UNAVAILABLE");show("impactAgreement","Market-impact response unavailable.");return;}
+ show("impactBias",m.bias||"INSUFFICIENT");
+ const c=m.constituents||{},o=m.options||{},p=m.patterns||{},n=m.news||{};
+ show("impactBreadth",c.status==="LIVE"||c.status==="PARTIAL"?(c.advancers+" UP · "+c.decliners+" DOWN"):"UNAVAILABLE");
+ show("impactBreadthDetail",(c.freshCount??0)+"/"+(c.total??50)+" fresh · "+(c.unchanged??0)+" unchanged · breadth "+(c.breadthPct===null||c.breadthPct===undefined?"—":c.breadthPct+"%"));
+ show("impactOption",o.status==="LIVE"?"PCR "+o.pcr:"UNAVAILABLE");
+ show("impactOptionDetail",o.status==="LIVE"?"Expiry "+(o.expiry||"—")+" · CE OI Δ "+o.callOiChange+" · PE OI Δ "+o.putOiChange:"FYERS option-chain feed unavailable");
+ show("impactPatterns",p.status==="READY"?(p.patterns.length?p.patterns.map(x=>x.name).join(" · "):"No strong pattern"):"INSUFFICIENT HISTORY");
+ show("impactPatternDetail",p.status==="READY"?"Pattern bias "+p.bias+" · score "+p.score:"Need at least 22 completed candles");
+ const movers=rows=>Array.isArray(rows)&&rows.length?rows.slice(0,4).map(x=>x.name+" "+(x.changePct>0?"+":"")+x.changePct+"%").join(" · "):"No fresh component quotes";
+ show("impactLeaders",movers(c.leaders));show("impactLaggards",movers(c.laggards));
+ show("impactNewsStatus",n.status==="LIVE"?"NSE RSS · "+(n.matchedCount||0)+" MATCHED":"NSE RSS · UNAVAILABLE");
+ const list=$("impactHeadlines");
+ if(list){
+  list.replaceChildren();
+  const items=Array.isArray(n.headlines)?n.headlines:[];
+  if(!items.length){
+   const empty=document.createElement("div");empty.className="impact-headline";
+   empty.textContent=n.status==="LIVE"?"No matched NIFTY 50 corporate disclosure in the feed window.":"NSE disclosure feed unavailable; no news inference used.";
+   list.appendChild(empty);
+  }else{
+   for(const item of items.slice(0,6)){
+    const wrap=document.createElement("div");wrap.className="impact-headline";
+    const title=item.company+": "+item.title;
+    if(item.link){
+     const a=document.createElement("a");a.href=item.link;a.target="_blank";a.rel="noopener noreferrer";a.textContent=title;wrap.appendChild(a);
+    }else{wrap.textContent=title;}
+    const meta=document.createElement("small");
+    meta.textContent=item.sentiment+" · "+item.impact+" · "+new Date(item.publishedAt).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",hour:"2-digit",minute:"2-digit",day:"2-digit",month:"short"});
+    wrap.appendChild(meta);list.appendChild(wrap);
+   }
+  }
+ }
+ const agreement=m.agreement==="SUPPORTS_CORE"?"Impact sources support the current core direction."
+  :m.agreement==="CONFLICTS_CORE"?"WARNING: impact sources conflict with the core direction; review the data."
+  :m.agreement==="CORE_WAIT"?"Impact sources have a bias, but the core model is WAIT."
+  :m.agreement==="MIXED"?"Impact sources disagree; no external confirmation."
+  :"Impact confirmation is insufficient; do not treat missing data as a vote.";
+ show("impactAgreement",agreement+(n.riskAlert?" · HIGH-IMPACT NEGATIVE DISCLOSURE FLAGGED.":""));
+ show("impactValidation",m.note||"Shadow mode only; no independent accuracy claim.");
+}
+
 function render(data){
  const p=data.prediction;const d=p.direction==="BULLISH"||p.direction==="BEARISH"?p.direction:"WAIT";
  const live=!!(p.quoteFresh&&data.market?.sessionLikely);
@@ -449,6 +541,7 @@ function render(data){
    lastLine.textContent="LAST VALID NIFTY CANDLE · "+formatTime(p.lastClosedAt)+" · CLOSE "+Number(p.lastClosedPrice).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2});
    lastLine.classList.add("show");
  }else{lastLine.textContent="";lastLine.classList.remove("show");}
+ renderMarketImpact(data.marketImpact);
  $("connectionText").textContent="FYERS CONNECTED";$("connection").dataset.state="connected";
 }
 let refreshInFlight=false;
