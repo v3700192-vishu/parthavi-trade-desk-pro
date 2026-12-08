@@ -451,18 +451,22 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
   const fetchedAtMs=typeof quoteFetchedAt==="string"?Date.parse(quoteFetchedAt):Number(quoteFetchedAt);
   const quoteAgeRaw=Number.isFinite(fetchedAtMs)&&fetchedAtMs>0?(now-fetchedAtMs)/1000:null;
   const quoteAgeSec=quoteAgeRaw===null?null:Number(Math.max(0,quoteAgeRaw).toFixed(1));
-  const enough=Object.values(frames).every(Boolean)&&n5.length>=240;
+  // 30M bias + 15M setup + 5M entry are required. 1H is context only.
+  const coreFrames=["5M","15M","30M"];
+  const enough=coreFrames.every(key=>Boolean(frames[key]))&&n5.length>=240;
   const quotePrice=Number(niftyQuote?.lp);
   const quoteFresh=quoteAgeRaw!==null&&quoteAgeRaw>=-5&&quoteAgeRaw<=15&&quoteDayCurrent&&Number.isFinite(quotePrice)&&quotePrice>0;
   const bankPrice=Number(bankQuote?.lp);
   const bankFresh=quoteFresh&&Number.isFinite(bankPrice)&&bankPrice>0;
   const vix=Number(vixQuote?.lp),vixChp=Number(vixQuote?.chp);
-  const weights={"5M":0.15,"15M":0.25,"30M":0.35,"1H":0.25};
+  // Renormalize the core timeframe weights; 1H must not contribute to direction.
+  const weights={"5M":0.15,"15M":0.25,"30M":0.35};
+  const coreWeightTotal=Object.values(weights).reduce((sum,weight)=>sum+weight,0);
   let score=0,legacyScore=0,direction="WAIT",legacyDirection="WAIT",status="WAIT_DATA",signalReady=false;
   const reasons=[];
   if(enough){
-    score=Object.entries(weights).reduce((sum,[k,w])=>sum+frames[k].score*w,0);
-    legacyScore=Object.entries(weights).reduce((sum,[k,w])=>sum+frames[k].legacyScore*w,0);
+    score=Object.entries(weights).reduce((sum,[k,w])=>sum+frames[k].score*w,0)/coreWeightTotal;
+    legacyScore=Object.entries(weights).reduce((sum,[k,w])=>sum+frames[k].legacyScore*w,0)/coreWeightTotal;
     const highVol=(Number.isFinite(vix)&&vix>=25)||(Number.isFinite(vixChp)&&vixChp>=10);
     const decide=key=>strictAlignmentDirection(frames,key,highVol);
     const candidateDirection=decide("score");
@@ -491,6 +495,8 @@ export function buildNiftyDirection({niftyCandles, bankCandles=[], niftyQuote, b
     checkedAt:new Date(now).toISOString(),quoteAgeSec:quoteAgeSec===null?null:Number(quoteAgeSec.toFixed(1)),quoteDate,quoteDayCurrent,
     lastClosedAt:n5.length?new Date((n5.at(-1).t+FIVE_MIN)*1000).toISOString():null,
     lastClosedPrice:n5.length?n5.at(-1).c:null,quoteFresh,signalReady,marketSessionLikely,candles5m:n5.length,frames,
+    timeframeRoles:{"30M":"BIAS","15M":"SETUP","5M":"ENTRY","1H":"CONTEXT_ONLY"},
+    contextWarnings:frames["1H"]?[]:["1H_CONTEXT_UNAVAILABLE"],
     indicators:frames["5M"]?.indicators||[],indicatorCount:frames["5M"]?.indicatorCount||0,
     advancedIndicators:frames["5M"]?.advancedIndicators||[],advancedIndicatorCount:frames["5M"]?.advancedIndicatorCount||0,
     bankRelativeStrength15mPct:bankRelative,indiaVix:Number.isFinite(vix)?vix:null,reasons,
