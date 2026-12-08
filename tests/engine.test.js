@@ -153,6 +153,28 @@ test("blocks live direction when the market session is closed even with a fresh 
   assert.ok(result.reasons.includes("MARKET_SESSION_CLOSED"));
 });
 
+test("missing 1H context does not block a verified 5M/15M/30M forecast",()=>{
+  const rows=candles(600,1);
+  const validRows=normalizeCandles(rows,Infinity);
+  const last=validRows.at(-1).t;
+  const now=(last+300)*1000;
+  const result=buildNiftyDirection({
+    niftyCandles:rows,
+    niftyQuote:{tt:last+300,lp:27000},
+    quoteFetchedAt:now-1000,
+    now
+  });
+  assert.equal(result.frames["1H"],null,"fixture intentionally has fewer than 55 completed 1H candles");
+  assert.equal(result.status,"VERIFIED_FYERS_DATA");
+  assert.equal(result.signalReady,true);
+  assert.equal(result.timeframeRoles["30M"],"BIAS");
+  assert.equal(result.timeframeRoles["15M"],"SETUP");
+  assert.equal(result.timeframeRoles["5M"],"ENTRY");
+  assert.equal(result.timeframeRoles["1H"],"CONTEXT_ONLY");
+  assert.ok(["BULLISH","BEARISH","WAIT"].includes(result.direction));
+  assert.ok(!result.reasons.includes("INSUFFICIENT_COMPLETED_CANDLES"));
+});
+
 test("requires completed multi-timeframe history and fresh quote",()=>{
   const rows=candles(1000,1);
   const last=normalizeCandles(rows,Infinity).at(-1).t;
