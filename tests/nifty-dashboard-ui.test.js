@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+
+const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+
+test("1H is labeled as context only and never presented as a required signal gate", () => {
+  assert.match(html, /<small>1H CONTEXT<\/small>/);
+  assert.match(html, /: "CONTEXT ONLY"/);
+  assert.match(html, /CONTEXT ONLY · NOT A SIGNAL GATE/);
+  assert.match(html, /30M BIAS → 15M SETUP → 5M ENTRY/);
+});
+
+test("dashboard distinguishes stale quotes from incomplete completed-candle history", () => {
+  assert.ok(html.includes("LIVE QUOTE STALE · SIGNAL BLOCKED"));
+  assert.ok(html.includes("QUOTE VERIFIED · WAITING FOR COMPLETED CORE HISTORY"));
+  assert.ok(html.includes("NSE market is closed, outside regular hours, or on an exchange holiday."));
+});
+
+test("dashboard reports daily FYERS 2FA reconnect requirements after token expiry or restart", () => {
+  assert.ok(html.includes("FYERS 2FA LOGIN REQUIRED"));
+  assert.ok(html.includes('data.error==="FYERS_RECONNECT_REQUIRED"'));
+  assert.ok(html.includes("FYERS daily 2FA login is required."));
+});
