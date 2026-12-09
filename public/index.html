@@ -685,7 +685,7 @@ async function refresh(){
   $("reason").textContent="Live prediction unavailable until verified FYERS data is ready.";
   $("status").textContent=e.message;$("status").className="status error";
   const s=await fetch("/api/status",{cache:"no-store"}).then(x=>x.json()).catch(()=>({}));
-  $("connectionText").textContent=s.fyersConnected?"FYERS CONNECTED":s.fyersConfigured?"READY TO CONNECT":"NOT CONNECTED";
+  $("connectionText").textContent=s.fyersConnected?"FYERS CONNECTED":s.reconnectRequired?"FYERS 2FA LOGIN REQUIRED":s.fyersConfigured?"READY TO CONNECT":"FYERS SETUP REQUIRED";
   $("connection").dataset.state=s.fyersConnected?"connected":"disconnected";
   showLastRefresh();
  }finally{
@@ -704,9 +704,9 @@ async function runBacktest(){
  try{
   const r=await fetch("/api/backtest",{cache:"no-store",headers:{Accept:"application/json"}});
   const data=await r.json().catch(()=>({}));
-  if(r.status===401||data.error==="FYERS_NOT_CONNECTED"){
+  if(r.status===401||data.error==="FYERS_RECONNECT_REQUIRED"||data.error==="FYERS_NOT_CONNECTED"){
    status.className="backtest-status error";
-   status.textContent="FYERS is not connected after the latest server restart. Tap CONNECT FYERS above, finish login, then run this test again.";
+   status.textContent="FYERS daily 2FA login is required. Tap CONNECT FYERS above, complete login, then run this test again.";
    return;
   }
   if(!r.ok||!data.ok)throw new Error(data.message||data.error||("Backtest failed ("+r.status+")"));
