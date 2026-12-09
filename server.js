@@ -222,12 +222,13 @@ function istClock(now=new Date()){
 app.get("/api/health",(req,res)=>{noStore(res);res.json({ok:true,service:"PARTHAVI_NIFTY_DIRECTION_AI",time:new Date().toISOString()});});
 app.get("/api/status",(req,res)=>{
   noStore(res);
+  const fyersConnected=hasActiveFyersToken();
   res.json({
     ok:true,service:"PARTHAVI_NIFTY_DIRECTION_AI",
-    fyersConfigured:authReady(),fyersConnected:hasActiveFyersToken(),
-    tokenAgeMinutes:tokenCreatedAt?Math.round((Date.now()-tokenCreatedAt)/60000):null,
-    tokenExpiresAt:hasActiveFyersToken()?new Date(tokenExpiresAt).toISOString():null,
-    reconnectRequired:authReady()&&!hasActiveFyersToken(),
+    fyersConfigured:authReady(),fyersConnected,
+    tokenAgeMinutes:fyersConnected&&tokenCreatedAt?Math.round((Date.now()-tokenCreatedAt)/60000):null,
+    tokenExpiresAt:fyersConnected?new Date(tokenExpiresAt).toISOString():null,
+    reconnectRequired:authReady()&&!fyersConnected,
     tokenPolicy:"FYERS access tokens expire daily at 06:30 IST; complete a fresh 2FA login each trading day.",
     redirectConfigured:!!REDIRECT_URI,lastError
   });
