@@ -32,3 +32,14 @@ test('BSE remains closed unless its calendar has been explicitly verified',()=>{
     if(old===undefined) delete process.env.BSE_SESSION_VERIFIED; else process.env.BSE_SESSION_VERIFIED=old;
   }
 });
+
+test('NSE regular market closes at 15:30 IST, not the post-market modification cutoff',()=>{
+  assert.equal(exchangeSessionOpen('NSE',new Date('2026-10-21T10:00:00.000Z')),true);
+  assert.equal((await import('../marketCalendar.js')).nseRegularMarketOpen(new Date('2026-10-21T10:00:00.000Z')),false);
+});
+
+test('NSE regular session includes the 09:15 opening time and excludes holidays',async()=>{
+  const { nseRegularMarketOpen } = await import('../marketCalendar.js');
+  assert.equal(nseRegularMarketOpen(new Date('2026-10-21T03:45:00.000Z')),true);
+  assert.equal(nseRegularMarketOpen(new Date('2026-12-25T04:00:00.000Z')),false);
+});
