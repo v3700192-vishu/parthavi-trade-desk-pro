@@ -28,3 +28,10 @@ export function exchangeSessionOpen(exchange='NSE',now=new Date()){
   return true;
 }
 export function nseSessionOpen(now=new Date()){ return exchangeSessionOpen('NSE',now); }
+
+export function nseRegularMarketOpen(now=new Date()){
+  const x=istParts(now);
+  const mins=Number(x.hour)*60+Number(x.minute);
+  // Equity index cash and derivatives normal session: 09:15–15:30 IST.
+  return mins>=555&&mins<930&&nseSessionOpen(now);
+}
