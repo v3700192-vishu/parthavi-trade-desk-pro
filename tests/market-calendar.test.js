@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { exchangeSessionOpen } from '../marketCalendar.js';
+import { exchangeSessionOpen, nseRegularMarketOpen } from '../marketCalendar.js';
 
 test('NSE session is closed on the configured 2026-10-20 holiday even during market hours',()=>{
   assert.equal(exchangeSessionOpen('NSE',new Date('2026-10-20T06:00:00.000Z')),false);
@@ -35,11 +35,10 @@ test('BSE remains closed unless its calendar has been explicitly verified',()=>{
 
 test('NSE regular market closes at 15:30 IST, not the post-market modification cutoff',()=>{
   assert.equal(exchangeSessionOpen('NSE',new Date('2026-10-21T10:00:00.000Z')),true);
-  assert.equal((await import('../marketCalendar.js')).nseRegularMarketOpen(new Date('2026-10-21T10:00:00.000Z')),false);
+  assert.equal(nseRegularMarketOpen(new Date('2026-10-21T10:00:00.000Z')),false);
 });
 
-test('NSE regular session includes the 09:15 opening time and excludes holidays',async()=>{
-  const { nseRegularMarketOpen } = await import('../marketCalendar.js');
+test('NSE regular session includes the 09:15 opening time and excludes holidays',()=>{
   assert.equal(nseRegularMarketOpen(new Date('2026-10-21T03:45:00.000Z')),true);
   assert.equal(nseRegularMarketOpen(new Date('2026-12-25T04:00:00.000Z')),false);
 });
