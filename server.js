@@ -4,6 +4,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildNiftyDirection, backtestNiftyDirection, normalizeCandles, aggregateCandles } from "./predictionEngine.js";
 import { NIFTY50_COMPONENTS, NIFTY_SECTOR_INDICES, buildMarketImpact } from "./marketImpact.js";
+import { nextFyersTokenExpiryAt, isFyersTokenExpired, isFyersAuthFailure } from "./fyersAuth.js";
+import { nseRegularMarketOpen } from "./marketCalendar.js";
 
 const __dirname=path.dirname(fileURLToPath(import.meta.url));
 const app=express();
@@ -18,6 +20,7 @@ const REDIRECT_URI=String(process.env.FYERS_REDIRECT_URI||(BASE_URL?BASE_URL+"/a
 const API="https://api-t1.fyers.in";
 let accessToken="";
 let tokenCreatedAt=0;
+let tokenExpiresAt=0;
 let lastError=null;
 const authStates=new Map();
 const cache=new Map();
@@ -25,21 +28,55 @@ const optionOiSnapshots=[];
 
 function noStore(res){res.set("Cache-Control","no-store, no-cache, must-revalidate");}
 function authReady(){return !!(APP_ID&&APP_SECRET&&REDIRECT_URI);}
-function requireToken(res){
-  if(!accessToken){noStore(res);res.status(401).json({ok:false,error:"FYERS_NOT_CONNECTED",message:"Connect your FYERS non-trading app to enable live NIFTY data."});return false;}
+function clearFyersToken(reason=null){
+  accessToken="";
+  tokenCreatedAt=0;
+  tokenExpiresAt=0;
+  cache.clear();
+  optionOiSnapshots.length=0;
+  if(reason)lastError=reason;
+}
+function hasActiveFyersToken(){
+  if(!accessToken)return false;
+  if(isFyersTokenExpired(tokenExpiresAt,Date.now())){
+    clearFyersToken("FYERS_DAILY_TOKEN_EXPIRED");
+    return false;
+  }
   return true;
 }
-async function fyers(pathname,params={}) {
-  if(!accessToken)throw new Error("FYERS_NOT_CONNECTED");
+function requireToken(res){
+  if(!authReady()){
+    noStore(res);
+    res.status(503).json({ok:false,error:"FYERS_SETUP_REQUIRED",message:"FYERS app credentials are not configured on Render."});
+    return false;
+  }
+  if(!hasActiveFyersToken()){
+    noStore(res);
+    res.status(401).json({ok:false,error:"FYERS_RECONNECT_REQUIRED",message:"Connect FYERS and complete today's 2FA login to enable live NIFTY data."});
+    return false;
+  }
+  return true;
+}
+function fyersRequestError(response,body){
+  const code=Number(body?.code);
+  const detail=String(body?.message||response.statusText||"FYERS request failed").slice(0,120);
+  if(isFyersAuthFailure(response.status,code)){
+    clearFyersToken("FYERS_AUTH_REJECTED");
+    return new Error("FYERS_RECONNECT_REQUIRED: "+detail);
+  }
+  return new Error("FYERS_API_"+(body?.code||response.status)+": "+detail);
+}
+async function fyers(pathname,params={}){
+  if(!hasActiveFyersToken())throw new Error("FYERS_RECONNECT_REQUIRED");
   const url=new URL(API+pathname);
   for(const [k,v] of Object.entries(params))url.searchParams.set(k,String(v));
   const response=await fetch(url,{headers:{Authorization:APP_ID+":"+accessToken,Accept:"application/json"},signal:AbortSignal.timeout(12000)});
   const body=await response.json().catch(()=>({}));
-  if(!response.ok||body.s==="error"||body.code<0)throw new Error("FYERS_API_"+(body.code||response.status)+": "+String(body.message||response.statusText).slice(0,120));
+  if(!response.ok||body.s==="error"||Number(body.code)<0)throw fyersRequestError(response,body);
   return body;
 }
-async function fyersPost(pathname,payload) {
-  if(!accessToken)throw new Error("FYERS_NOT_CONNECTED");
+async function fyersPost(pathname,payload){
+  if(!hasActiveFyersToken())throw new Error("FYERS_RECONNECT_REQUIRED");
   const response=await fetch(API+pathname,{
     method:"POST",
     headers:{Authorization:APP_ID+":"+accessToken,Accept:"application/json","Content-Type":"application/json"},
@@ -47,7 +84,7 @@ async function fyersPost(pathname,payload) {
     signal:AbortSignal.timeout(12000)
   });
   const body=await response.json().catch(()=>({}));
-  if(!response.ok||body.s==="error"||body.code<0)throw new Error("FYERS_API_"+(body.code||response.status)+": "+String(body.message||response.statusText).slice(0,120));
+  if(!response.ok||body.s==="error"||Number(body.code)<0)throw fyersRequestError(response,body);
   return body;
 }
 function pickQuote(payload,symbol){
@@ -175,11 +212,11 @@ async function getBacktestHistory(symbol){
     throw lastError||new Error("FYERS_BACKTEST_HISTORY_UNAVAILABLE");
   });
 }
-function istClock(){
-  const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+function istClock(now=new Date()){
+  const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",weekday:"short",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(now);
   const p=Object.fromEntries(parts.map(x=>[x.type,x.value]));
   const minute=Number(p.hour)*60+Number(p.minute);
-  return {weekday:p.weekday,minute,sessionLikely:["Mon","Tue","Wed","Thu","Fri"].includes(p.weekday)&&minute>=555&&minute<930};
+  return {weekday:p.weekday,minute,sessionLikely:nseRegularMarketOpen(now)};
 }
 
 app.get("/api/health",(req,res)=>{noStore(res);res.json({ok:true,service:"PARTHAVI_NIFTY_DIRECTION_AI",time:new Date().toISOString()});});
@@ -187,9 +224,11 @@ app.get("/api/status",(req,res)=>{
   noStore(res);
   res.json({
     ok:true,service:"PARTHAVI_NIFTY_DIRECTION_AI",
-    fyersConfigured:authReady(),fyersConnected:!!accessToken,
+    fyersConfigured:authReady(),fyersConnected:hasActiveFyersToken(),
     tokenAgeMinutes:tokenCreatedAt?Math.round((Date.now()-tokenCreatedAt)/60000):null,
-    tokenPolicy:"FYERS access token expires daily; reconnect after expiry.",
+    tokenExpiresAt:hasActiveFyersToken()?new Date(tokenExpiresAt).toISOString():null,
+    reconnectRequired:authReady()&&!hasActiveFyersToken(),
+    tokenPolicy:"FYERS access tokens expire daily at 06:30 IST; complete a fresh 2FA login each trading day.",
     redirectConfigured:!!REDIRECT_URI,lastError
   });
 });
@@ -225,14 +264,16 @@ app.get("/api/fyers/callback",async(req,res)=>{
     if(!response.ok||body.s!=="ok"||!body.access_token)throw new Error(String(body.message||"FYERS token exchange failed").slice(0,160));
     accessToken=body.access_token;
     tokenCreatedAt=Date.now();
-    lastError=null;cache.clear();
+    tokenExpiresAt=nextFyersTokenExpiryAt(tokenCreatedAt);
+    lastError=null;cache.clear();optionOiSnapshots.length=0;
     res.redirect("/?connected=1");
   }catch(error){
-    accessToken="";tokenCreatedAt=0;lastError=String(error.message||error).slice(0,180);
+    clearFyersToken();
+    lastError=String(error.message||error).slice(0,180);
     res.status(502).send("FYERS connection failed: "+lastError+". Return to the app and retry.");
   }
 });
-app.post("/api/fyers/disconnect",(req,res)=>{accessToken="";tokenCreatedAt=0;cache.clear();noStore(res);res.json({ok:true,connected:false});});
+app.post("/api/fyers/disconnect",(req,res)=>{clearFyersToken();lastError=null;noStore(res);res.json({ok:true,connected:false});});
 
 app.get("/api/prediction",async(req,res)=>{
   noStore(res);
@@ -250,6 +291,7 @@ app.get("/api/prediction",async(req,res)=>{
     const [componentSnapshot,optionSnapshot,corporateNews]=await Promise.all([
       getNifty50Quotes(),getNiftyOptionChain(),getNseCorporateNews()
     ]);
+    if(!hasActiveFyersToken())throw new Error("FYERS_RECONNECT_REQUIRED");
     const marketImpact=buildMarketImpact({
       componentRows:componentSnapshot.ok?componentSnapshot.rows:null,
       sectorIndexRows:componentSnapshot.ok?componentSnapshot.rows:null,
@@ -286,7 +328,12 @@ app.get("/api/prediction",async(req,res)=>{
     });
   }catch(error){
     lastError=String(error.message||error).slice(0,180);
-    res.status(502).json({ok:false,error:"FYERS_DATA_UNAVAILABLE",message:lastError});
+    const reconnectRequired=String(error.message||error).startsWith("FYERS_RECONNECT_REQUIRED")||!hasActiveFyersToken();
+    res.status(reconnectRequired?401:502).json({
+      ok:false,
+      error:reconnectRequired?"FYERS_RECONNECT_REQUIRED":"FYERS_DATA_UNAVAILABLE",
+      message:reconnectRequired?"FYERS access token is expired or invalid. Connect FYERS and complete 2FA again.":lastError
+    });
   }
 });
 function reportPage(report){
@@ -394,7 +441,7 @@ function errorPage(message){
 app.get("/api/backtest",async(req,res)=>{
   noStore(res);
   const browserView=req.accepts(["html","json"])==="html";
-  if(!accessToken){
+  if(!hasActiveFyersToken()){
     if(browserView)return res.status(401).type("html").send(connectRequiredPage());
     return requireToken(res);
   }
@@ -411,8 +458,14 @@ app.get("/api/backtest",async(req,res)=>{
   }catch(error){
     lastError=String(error.message||error).slice(0,180);
     console.log("[NIFTY_BLIND_BACKTEST_ERROR]",lastError);
+    const reconnectRequired=String(error.message||error).startsWith("FYERS_RECONNECT_REQUIRED")||!hasActiveFyersToken();
+    if(browserView&&reconnectRequired)return res.status(401).type("html").send(connectRequiredPage());
     if(browserView)return res.status(502).type("html").send(errorPage(lastError));
-    return res.status(502).type("application/json").json({ok:false,error:"FYERS_BACKTEST_UNAVAILABLE",message:lastError});
+    return res.status(reconnectRequired?401:502).type("application/json").json({
+      ok:false,
+      error:reconnectRequired?"FYERS_RECONNECT_REQUIRED":"FYERS_BACKTEST_UNAVAILABLE",
+      message:reconnectRequired?"FYERS access token is expired or invalid. Connect FYERS and complete 2FA again.":lastError
+    });
   }
 });
 app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
