@@ -6,7 +6,7 @@ const html = await readFile(new URL("../public/index.html", import.meta.url), "u
 
 test("1H is labeled as context only and never presented as a required signal gate", () => {
   assert.match(html, /<small>1H CONTEXT<\/small>/);
-  assert.match(html, /: "CONTEXT ONLY"/);
+  assert.ok(html.includes(':"CONTEXT ONLY"'));
   assert.match(html, /CONTEXT ONLY · NOT A SIGNAL GATE/);
   assert.match(html, /30M BIAS → 15M SETUP → 5M ENTRY/);
 });
