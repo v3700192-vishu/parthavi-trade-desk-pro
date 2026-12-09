@@ -626,23 +626,29 @@ function renderMarketImpact(m){
 
 function render(data){
  const p=data.prediction;
- const live=!!(p.signalReady===true&&p.quoteFresh&&p.status==="VERIFIED_FYERS_DATA"&&data.market?.sessionLikely);
+ const marketOpen=data.market?.sessionLikely===true;
+ const live=!!(p.signalReady===true&&p.quoteFresh&&p.status==="VERIFIED_FYERS_DATA"&&marketOpen);
  const d=live&&(p.direction==="BULLISH"||p.direction==="BEARISH")?p.direction:"WAIT";
  $("direction").textContent=d;$("direction").className="direction "+(d==="BULLISH"?"bull":d==="BEARISH"?"bear":"mix");
- $("reason").textContent=!p.quoteFresh?"WAIT · FYERS NIFTY quote is stale or missing. Live direction is blocked; last completed candles are for reference only.":!data.market?.sessionLikely?"WAIT · NSE market session is closed; live direction is disabled.":p.note||"";
- $("status").textContent=live
-   ?"LIVE DATA VERIFIED · "+p.candles5m+" COMPLETED 5M CANDLES"
-   :data.market?.sessionLikely===false
-     ?"MARKET CLOSED · LIVE SIGNAL DISABLED · LAST COMPLETED SESSION"
-     :"LIVE QUOTE STALE · SIGNAL BLOCKED";
+ $("reason").textContent=!p.quoteFresh?"WAIT · FYERS NIFTY quote is stale or missing. Live direction is blocked; last completed candles are for reference only.":!marketOpen?"WAIT · NSE market is closed, outside regular hours, or on an exchange holiday.":!p.signalReady&&p.reasons?.includes("INSUFFICIENT_COMPLETED_CANDLES")?"WAIT · Completed 5M/15M/30M history is insufficient. 1H is context only and does not block the forecast.":p.note||"";
+ $("status").textContent=!p.quoteFresh
+   ?"LIVE QUOTE STALE · SIGNAL BLOCKED"
+   :!marketOpen
+     ?"MARKET CLOSED / NSE HOLIDAY · LIVE SIGNAL DISABLED"
+     :!p.signalReady
+       ?"QUOTE VERIFIED · WAITING FOR COMPLETED CORE HISTORY"
+       :d==="WAIT"
+         ?"LIVE DATA VERIFIED · 30M / 15M / 5M NOT ALIGNED"
+         :"LIVE DATA VERIFIED · "+p.candles5m+" COMPLETED 5M CANDLES";
  $("status").className="status";
- $("f5").textContent=frameLabel(p.frames["5M"]);$("f15").textContent=frameLabel(p.frames["15M"]);$("f30").textContent=frameLabel(p.frames["30M"]);$("f60").textContent=frameLabel(p.frames["1H"]);
+ $("f5").textContent=frameLabel(p.frames["5M"]);$("f15").textContent=frameLabel(p.frames["15M"]);$("f30").textContent=frameLabel(p.frames["30M"]);
+ $("f60").textContent=p.frames["1H"]?frameLabel(p.frames["1H"]):"CONTEXT ONLY";
  const scoreText=x=>Number.isFinite(Number(x))?((Number(x)>0?"+":"")+Number(x).toFixed(3)):"—";
  $("overallScore").textContent="OVERALL MODEL SCORE · "+scoreText(p.score);
  $("f5score").textContent="MODEL SCORE · "+scoreText(p.frames["5M"]?.score);
  $("f15score").textContent="MODEL SCORE · "+scoreText(p.frames["15M"]?.score);
  $("f30score").textContent="MODEL SCORE · "+scoreText(p.frames["30M"]?.score);
- $("f60score").textContent="MODEL SCORE · "+scoreText(p.frames["1H"]?.score);
+ $("f60score").textContent=p.frames["1H"]?"CONTEXT SCORE · "+scoreText(p.frames["1H"]?.score):"CONTEXT ONLY · NOT A SIGNAL GATE";
  $("priceLabel").textContent=live?"NIFTY LIVE PRICE":"NIFTY LAST CLOSE";
  $("price").textContent=(live?data.data.niftyQuote?.price:p.lastClosedPrice)??data.data.niftyQuote?.price??"—";
  $("priceTime").textContent=live?"Snapshot received: "+formatTime(data.data.niftyQuote?.timestamp):"Candle close: "+formatTime(p.lastClosedAt);
@@ -733,7 +739,7 @@ $("runBacktest").addEventListener("click",runBacktest);
 async function syncConnection(){
  try{
   const s=await fetch("/api/status",{cache:"no-store"}).then(r=>r.json());
-  $("connectionText").textContent=s.fyersConnected?"FYERS CONNECTED":s.fyersConfigured?"READY TO CONNECT":"FYERS SETUP REQUIRED";
+  $("connectionText").textContent=s.fyersConnected?"FYERS CONNECTED":s.reconnectRequired?"FYERS 2FA LOGIN REQUIRED":s.fyersConfigured?"READY TO CONNECT":"FYERS SETUP REQUIRED";
   $("connection").dataset.state=s.fyersConnected?"connected":"disconnected";
   if(s.fyersConnected)await refresh();
  }catch(e){
