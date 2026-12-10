@@ -332,6 +332,64 @@ export function summarizeNiftyOptionChain(response, now = Date.now(), history = 
   }
   return {status:fresh?"LIVE":"STALE",source:"FYERS_OPTION_CHAIN",sampledAt:Number.isFinite(fetchedMs)?new Date(fetchedMs).toISOString():new Date(now).toISOString(),snapshotAgeSec,spotPrice:spot,expiry:data?.expiryData?.[0]?.date||null,strikeCount:strikes.length,globalCallOi,globalPutOi,globalPcr:round(globalPutOi/globalCallOi,3),nearAtmCallOi:nearCallOi,nearAtmPutOi:nearPutOi,nearAtmPcr:round(nearPcr,3),nearAtmCallOiChangeDaily,nearAtmPutOiChangeDaily,oi15m,atmStrike,atmCallGreeks:atmCall?.greeks||null,atmPutGreeks:atmPut?.greeks||null,atmCall:atmCall?legSummary(atmCall):null,atmPut:atmPut?legSummary(atmPut):null,callWall:callWall?{strike:Number(callWall.strike_price),oi:finite(callWall.oi)}:null,putWall:putWall?{strike:Number(putWall.strike_price),oi:finite(putWall.oi)}:null,topCallOiStrikes:topRows(calls),topPutOiStrikes:topRows(puts),maxPain,maxPainPayout:Number.isFinite(minPayout)?round(minPayout,0):null,strikeRows,bias:fresh&&marketSessionLikely?bias:"INSUFFICIENT",marketSessionLikely,context:contextText};
 }
+
+export function summarizeNiftyOrderBook(response, now = Date.now(), snapshotAt = now, marketSessionLikely = true) {
+  const data = response?.data || response?.body || response;
+  const fetchedMs = typeof snapshotAt === "number" ? snapshotAt : Date.parse(snapshotAt);
+  const snapshotAgeSec = Number.isFinite(fetchedMs) ? round((now - fetchedMs) / 1000, 1) : null;
+  if (response?.error === "NSE_MARKET_CLOSED") {
+    return { status: "MARKET_CLOSED", source: "FYERS_NIFTY_FUTURES_DEPTH", bias: "INSUFFICIENT", snapshotAgeSec, context: "NSE regular market is closed; no order-book direction vote is active" };
+  }
+  if (response?.ok === false || !data || !Array.isArray(data.bids) || !Array.isArray(data.ask)) {
+    return { status: "UNAVAILABLE", source: "FYERS_NIFTY_FUTURES_DEPTH", bias: "INSUFFICIENT", snapshotAgeSec, context: "FYERS NIFTY futures market depth is unavailable" };
+  }
+  const bids = data.bids.map(x => ({ price: finite(x?.price), quantity: finite(x?.volume), orders: finite(x?.ord) }))
+    .filter(x => x.price !== null && x.quantity !== null && x.quantity >= 0)
+    .sort((a,b) => b.price - a.price).slice(0,5);
+  const asks = data.ask.map(x => ({ price: finite(x?.price), quantity: finite(x?.volume), orders: finite(x?.ord) }))
+    .filter(x => x.price !== null && x.quantity !== null && x.quantity >= 0)
+    .sort((a,b) => a.price - b.price).slice(0,5);
+  if (bids.length < 3 || asks.length < 3) {
+    return { status: "UNAVAILABLE", source: "FYERS_NIFTY_FUTURES_DEPTH", bias: "INSUFFICIENT", snapshotAgeSec, context: "Insufficient bid/ask levels returned by FYERS" };
+  }
+  const sum = rows => rows.reduce((total,row) => total + row.quantity, 0);
+  const top5BidQty = sum(bids), top5AskQty = sum(asks);
+  const totalBidQty = finite(data.totalbuyqty) ?? top5BidQty;
+  const totalAskQty = finite(data.totalsellqty) ?? top5AskQty;
+  const totalQty = totalBidQty + totalAskQty;
+  const top5Qty = top5BidQty + top5AskQty;
+  const imbalancePct = totalQty > 0 ? round((totalBidQty - totalAskQty) / totalQty * 100, 1) : null;
+  const top5ImbalancePct = top5Qty > 0 ? round((top5BidQty - top5AskQty) / top5Qty * 100, 1) : null;
+  const bestBid = bids[0], bestAsk = asks[0];
+  const mid = (bestBid.price + bestAsk.price) / 2;
+  const spreadPoints = round(bestAsk.price - bestBid.price, 2);
+  const spreadBps = mid > 0 ? round(spreadPoints / mid * 10000, 2) : null;
+  const fresh = snapshotAgeSec !== null && snapshotAgeSec >= -5 && snapshotAgeSec <= 20;
+  const status = !fresh ? "STALE" : !marketSessionLikely ? "MARKET_CLOSED" : "LIVE";
+  let bias = "INSUFFICIENT";
+  let context = !fresh ? "Market-depth snapshot is stale; no order-book direction vote is allowed"
+    : !marketSessionLikely ? "NSE regular market is closed; order-book values are context only"
+    : "Bid and ask depth are reasonably balanced";
+  if (status === "LIVE" && imbalancePct !== null && top5ImbalancePct !== null) {
+    if (imbalancePct >= 12 && top5ImbalancePct >= 8) {
+      bias = "BULLISH"; context = "Buy-side quantity is stronger across total and top-five depth";
+    } else if (imbalancePct <= -12 && top5ImbalancePct <= -8) {
+      bias = "BEARISH"; context = "Sell-side quantity is stronger across total and top-five depth";
+    } else {
+      bias = "MIXED"; context = "Order-book imbalance is below the directional confirmation threshold";
+    }
+  }
+  return {
+    status, source: "FYERS_NIFTY_FUTURES_DEPTH", symbol: String(data.symbol || ""),
+    expiry: data.expiry ?? null,
+    sampledAt: Number.isFinite(fetchedMs) ? new Date(fetchedMs).toISOString() : new Date(now).toISOString(),
+    snapshotAgeSec, ltp: finite(data.ltp), volume: finite(data.v), openInterest: finite(data.oi),
+    totalBidQty, totalAskQty, top5BidQty, top5AskQty, imbalancePct, top5ImbalancePct,
+    bestBid: bestBid.price, bestAsk: bestAsk.price, spreadPoints, spreadBps,
+    bids, asks, bias: status === "LIVE" ? bias : "INSUFFICIENT", context
+  };
+}
+
 function xmlDecode(value) {
   return String(value || "")
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
@@ -415,8 +473,9 @@ const OUTLOOK_WEIGHTS = Object.freeze({
   NIFTY50_BREADTH: 20,
   SECTOR_INDICES: 15,
   OPTION_OI_15M: 15,
-  CHART_PATTERNS: 10,
-  CORPORATE_NEWS: 5
+  CHART_PATTERNS: 8,
+  ORDER_BOOK_DEPTH: 5,
+  CORPORATE_NEWS: 2
 });
 
 function validBias(value) {
@@ -428,6 +487,7 @@ export function buildUnifiedOutlook({
   constituents = {},
   sectorIndices = {},
   options = {},
+  orderBook = {},
   patterns = {},
   news = {},
   marketSessionLikely = false,
@@ -459,6 +519,9 @@ export function buildUnifiedOutlook({
   }
   if (marketSessionLikely && options?.status === "LIVE" && options?.oi15m?.status === "READY") {
     add("OPTION_OI_15M", validBias(options.bias), "Near-ATM option PCR + matched 15-minute CE/PE OI change");
+  }
+  if (marketSessionLikely && orderBook?.status === "LIVE") {
+    add("ORDER_BOOK_DEPTH", validBias(orderBook.bias), "Live five-level NIFTY futures bid/ask quantity imbalance");
   }
   if (patterns?.status === "READY") {
     add("CHART_PATTERNS", validBias(patterns.bias), "Completed 5M, 15M and 30M chart-pattern agreement");
@@ -517,6 +580,8 @@ export function buildMarketImpact({
   optionChainResponse = null,
   optionOiHistory = [],
   optionChainSnapshotFetchedAt = null,
+  orderBookResponse = null,
+  orderBookSnapshotFetchedAt = null,
   underlyingPrice = null,
   newsXml = null,
   candles = [],
@@ -532,6 +597,7 @@ export function buildMarketImpact({
   const constituents = summarizeNifty50Constituents(componentRows, now, componentSnapshotAt);
   const sectorIndices = summarizeNiftySectorIndices(sectorIndexRows, now, componentSnapshotAt);
   const options = summarizeNiftyOptionChain(optionChainResponse, now, optionOiHistory, underlyingPrice, optionChainSnapshotFetchedAt ?? now, marketSessionLikely);
+  const orderBook = summarizeNiftyOrderBook(orderBookResponse, now, orderBookSnapshotFetchedAt ?? now, marketSessionLikely);
   const news = parseNseCorporateNews(newsXml, now);
   const patternByTimeframe = {
     "5M": detectNiftyChartPatterns(candles),
@@ -557,6 +623,9 @@ export function buildMarketImpact({
   if (marketSessionLikely && options.status === "LIVE" && options.oi15m?.status === "READY" && ["BULLISH", "BEARISH"].includes(options.bias)) {
     votes.push({ source: "NEAR_ATM_15M_OPTION_OI", bias: options.bias });
   }
+  if (marketSessionLikely && orderBook.status === "LIVE" && ["BULLISH", "BEARISH"].includes(orderBook.bias)) {
+    votes.push({ source: "NIFTY_FUTURES_ORDER_BOOK", bias: orderBook.bias });
+  }
   if (["BULLISH", "BEARISH"].includes(patterns.bias)) {
     votes.push({ source: "NIFTY_MULTI_TF_CHART_PATTERN", bias: patterns.bias });
   }
@@ -578,6 +647,7 @@ export function buildMarketImpact({
     constituents,
     sectorIndices,
     options,
+    orderBook,
     patterns,
     news,
     marketSessionLikely,
@@ -595,6 +665,7 @@ export function buildMarketImpact({
     constituents,
     sectorIndices,
     options,
+    orderBook,
     news,
     patterns,
     note: "Prime market-impact modules are displayed for comparison only. News is rule-classified; option OI requires a matched 15-minute snapshot. No module changes the core 30M/15M/5M direction until out-of-sample validation is completed."

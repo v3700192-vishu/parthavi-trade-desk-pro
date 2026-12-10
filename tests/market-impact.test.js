@@ -6,6 +6,7 @@ import {
   summarizeNifty50Constituents,
   summarizeNiftySectorIndices,
   summarizeNiftyOptionChain,
+  summarizeNiftyOrderBook,
   detectNiftyChartPatterns,
   parseNseCorporateNews,
   buildUnifiedOutlook,
@@ -109,6 +110,61 @@ test("sector index breadth aggregates live NIFTY sector leaders and laggards", (
   const partial = summarizeNiftySectorIndices(makeSectorRows(-1).slice(0, 4), now);
   assert.equal(partial.status, "UNAVAILABLE");
   assert.equal(partial.bias, "INSUFFICIENT");
+});
+
+
+const bullishDepth = {
+  ok: true,
+  data: {
+    symbol: "NSE:NIFTY26DECFUT", expiry: 1798300800, ltp: 25001.5, v: 250000,
+    totalbuyqty: 9000, totalsellqty: 3000,
+    bids: [
+      { price: 25001, volume: 2400, ord: 12 }, { price: 25000.5, volume: 1900, ord: 10 },
+      { price: 25000, volume: 1700, ord: 9 }, { price: 24999.5, volume: 1600, ord: 8 },
+      { price: 24999, volume: 1400, ord: 7 }
+    ],
+    ask: [
+      { price: 25001.5, volume: 700, ord: 4 }, { price: 25002, volume: 650, ord: 4 },
+      { price: 25002.5, volume: 600, ord: 3 }, { price: 25003, volume: 550, ord: 3 },
+      { price: 25003.5, volume: 500, ord: 2 }
+    ]
+  }
+};
+
+test("NIFTY futures order book calculates five-level bid/ask imbalance and spread", () => {
+  const result = summarizeNiftyOrderBook(bullishDepth, now, now, true);
+  assert.equal(result.status, "LIVE");
+  assert.equal(result.bias, "BULLISH");
+  assert.equal(result.totalBidQty, 9000);
+  assert.equal(result.totalAskQty, 3000);
+  assert.equal(result.imbalancePct, 50);
+  assert.ok(result.top5ImbalancePct > 50);
+  assert.equal(result.bestBid, 25001);
+  assert.equal(result.bestAsk, 25001.5);
+  assert.equal(result.spreadPoints, 0.5);
+  assert.equal(result.bids.length, 5);
+  assert.equal(result.asks.length, 5);
+});
+
+test("stale and closed-session order books cannot create a directional vote", () => {
+  const stale = summarizeNiftyOrderBook(bullishDepth, now, now - 45_000, true);
+  assert.equal(stale.status, "STALE");
+  assert.equal(stale.bias, "INSUFFICIENT");
+  const closed = summarizeNiftyOrderBook(bullishDepth, now, now, false);
+  assert.equal(closed.status, "MARKET_CLOSED");
+  assert.equal(closed.bias, "INSUFFICIENT");
+});
+
+test("order-book imbalance is only one shadow source and is included in the weighted outlook", () => {
+  const result = buildMarketImpact({
+    orderBookResponse: bullishDepth, orderBookSnapshotFetchedAt: now,
+    marketSessionLikely: true, now
+  });
+  assert.equal(result.orderBook.bias, "BULLISH");
+  assert.deepEqual(result.votes.map(x => x.source), ["NIFTY_FUTURES_ORDER_BOOK"]);
+  assert.equal(result.bias, "MIXED");
+  assert.ok(result.unifiedOutlook.factors.some(x => x.key === "ORDER_BOOK_DEPTH"));
+  assert.equal(result.unifiedOutlook.calibration, "NOT_BACKTESTED");
 });
 
 test("option chain uses aggregate PCR and near-ATM OI changes", () => {

@@ -171,6 +171,36 @@ async function getNiftyOptionChain(){
   });
 }
 
+async function getNiftyFrontFuture(){
+  return cached("nifty-front-future",5*60*1000,async()=>{
+    const payload=await fyers("/data/futures-chain",{symbol:"NSE:NIFTY50-INDEX"});
+    const nowSeconds=Date.now()/1000;
+    const contracts=(Array.isArray(payload.data)?payload.data:[])
+      .filter(x=>x?.symbol&&Number.isFinite(Number(x.expiry))&&Number(x.expiry)>nowSeconds)
+      .sort((a,b)=>Number(a.expiry)-Number(b.expiry));
+    const front=contracts[0];
+    if(!front)throw new Error("NIFTY_FRONT_FUTURE_NOT_FOUND");
+    return {symbol:String(front.symbol),expiry:Number(front.expiry),lp:Number.isFinite(Number(front.lp))?Number(front.lp):null};
+  });
+}
+
+async function getNiftyFuturesOrderBook(){
+  return cached("nifty-futures-order-book",10*1000,async()=>{
+    try{
+      const contract=await getNiftyFrontFuture();
+      const payload=await fyers("/data/depth",{symbol:contract.symbol,ohlcv_flag:"1"});
+      const depth=payload?.d?.[contract.symbol]||null;
+      if(payload.s!=="ok"||!depth||!Array.isArray(depth.bids)||!Array.isArray(depth.ask)){
+        throw new Error("FYERS_NIFTY_FUTURES_DEPTH_RESPONSE_INVALID");
+      }
+      const sampledAt=Date.now();
+      return {ok:true,data:{...depth,symbol:contract.symbol,expiry:contract.expiry},fetchedAt:new Date(sampledAt).toISOString()};
+    }catch(error){
+      return {ok:false,error:String(error.message||error).slice(0,160)};
+    }
+  });
+}
+
 async function getNseCorporateNews(){
   return cached("nse-corporate-rss",10*60*1000,async()=>{
     try{
@@ -289,8 +319,9 @@ app.get("/api/prediction",async(req,res)=>{
       niftyCandles,bankCandles,niftyQuote:quotes.nifty,bankQuote:quotes.bank,
       vixQuote:quotes.vix,quoteFetchedAt:quotes.fetchedAt,marketSessionLikely:clock.sessionLikely,now
     });
-    const [componentSnapshot,optionSnapshot,corporateNews]=await Promise.all([
-      getNifty50Quotes(),getNiftyOptionChain(),getNseCorporateNews()
+    const [componentSnapshot,optionSnapshot,corporateNews,orderBookSnapshot]=await Promise.all([
+      getNifty50Quotes(),getNiftyOptionChain(),getNseCorporateNews(),
+      clock.sessionLikely?getNiftyFuturesOrderBook():Promise.resolve({ok:false,error:"NSE_MARKET_CLOSED"})
     ]);
     if(!hasActiveFyersToken())throw new Error("FYERS_RECONNECT_REQUIRED");
     const marketImpact=buildMarketImpact({
@@ -300,6 +331,8 @@ app.get("/api/prediction",async(req,res)=>{
       newsXml:corporateNews.ok?corporateNews.xml:null,
       optionOiHistory:optionOiSnapshots,
       optionChainSnapshotFetchedAt:optionSnapshot.ok?optionSnapshot.fetchedAt:null,
+      orderBookResponse:orderBookSnapshot,
+      orderBookSnapshotFetchedAt:orderBookSnapshot.ok?orderBookSnapshot.fetchedAt:null,
       underlyingPrice:quotes.nifty?.lp??null,
       candles:niftyCandles,
       candles15m:aggregateCandles(niftyCandles,15),
@@ -313,11 +346,13 @@ app.get("/api/prediction",async(req,res)=>{
     marketImpact.sources={
       nifty50:componentSnapshot.ok?"LIVE":"UNAVAILABLE",
       optionChain:optionSnapshot.ok?"LIVE":"UNAVAILABLE",
+      orderBook:orderBookSnapshot.ok?"LIVE":"UNAVAILABLE",
       corporateNews:corporateNews.ok?"LIVE":"UNAVAILABLE"
     };
     marketImpact.sourceErrors={
       nifty50:componentSnapshot.ok?null:componentSnapshot.error,
       optionChain:optionSnapshot.ok?null:optionSnapshot.error,
+      orderBook:orderBookSnapshot.ok?null:orderBookSnapshot.error,
       corporateNews:corporateNews.ok?null:corporateNews.error
     };
     res.json({

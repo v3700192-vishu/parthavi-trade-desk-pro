@@ -38,3 +38,13 @@ test("PCR panel labels closed-session snapshots and forces WAIT", () => {
   assert.ok(html.includes('o.marketSessionLikely?"LIVE · "'));
   assert.ok(html.includes('!o.marketSessionLikely?"WAIT"'));
 });
+
+
+test("dashboard includes a NIFTY futures five-level order-book panel", () => {
+  assert.match(html, /NIFTY FUTURES ORDER BOOK/);
+  for (const id of ["depthStatus","depthSignal","depthBidQty","depthAskQty","depthImbalance","depthTop5Imbalance","depthBestPrices","depthSpread","depthRows"]) {
+    assert.ok(html.includes('id="'+id+'"'), "missing order-book field: "+id);
+  }
+  assert.ok(html.includes("renderOrderBook(ob)"));
+  assert.match(html, /NIFTY spot index itself has no tradable order book/);
+});
