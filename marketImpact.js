@@ -539,40 +539,77 @@ export function buildUnifiedOutlook({
   }
 
   const totalWeight = factors.reduce((sum, factor) => sum + factor.weight, 0);
+  const totalPossibleWeight = Object.values(OUTLOOK_WEIGHTS).reduce((sum, weight) => sum + weight, 0);
   const share = key => totalWeight
     ? Number((factors.filter(x => x.bias === key).reduce((sum, x) => sum + x.weight, 0) / totalWeight * 100).toFixed(1))
     : 0;
   const bullishPct = share("BULLISH");
   const bearishPct = share("BEARISH");
   const mixedPct = share("MIXED");
-  const coveragePct = Math.min(100, Number(totalWeight.toFixed(1)));
-  const hasCore = factors.some(x => x.key === "CORE_MTF");
-  const eligible = liveQuote && hasCore && factors.length >= 3 && coveragePct >= 60;
-  let direction = "INSUFFICIENT";
-  if (eligible) {
-    if (bullishPct >= 55) direction = "BULLISH";
-    else if (bearishPct >= 55) direction = "BEARISH";
-    else direction = "MIXED";
+  const coveragePct = totalPossibleWeight > 0
+    ? Number((totalWeight / totalPossibleWeight * 100).toFixed(1)) : 0;
+  const coreFactor = factors.find(x => x.key === "CORE_MTF");
+  const coreDirectional = liveQuote && prediction?.signalReady === true
+    && ["BULLISH", "BEARISH"].includes(coreDirection)
+    && coreFactor?.bias === coreDirection;
+  const sourceCountReady = factors.length >= 3 && coveragePct >= 60;
+  const candidateDirection = bullishPct >= 68 ? "BULLISH"
+    : bearishPct >= 68 ? "BEARISH" : "WAIT";
+  const coreAligned = coreDirectional && candidateDirection === coreDirection;
+  let status = "WAIT_SOURCE_AGREEMENT";
+  let directionReason = "WAIT · No direction has at least 68% weighted agreement from verified sources.";
+  if (!marketSessionLikely) {
+    status = "WAIT_MARKET_CLOSED";
+    directionReason = "WAIT · NSE regular market is closed; live directional output and its percentage are withheld.";
+  } else if (!liveQuote || prediction?.signalReady !== true) {
+    status = "WAIT_LIVE_QUOTE";
+    directionReason = "WAIT · A fresh in-session FYERS NIFTY quote and completed core signal are required.";
+  } else if (!coreDirectional) {
+    status = "WAIT_CORE_MTF";
+    directionReason = "WAIT · 30M bias, 15M setup and 5M entry are not all aligned.";
+  } else if (!sourceCountReady) {
+    status = "WAIT_SOURCE_COVERAGE";
+    directionReason = "WAIT · At least 3 verified source groups and 60% of total source weight are required.";
+  } else if (candidateDirection === "WAIT") {
+    status = "WAIT_SOURCE_AGREEMENT";
+    directionReason = "WAIT · Weighted directional agreement is below the 68% decision threshold.";
+  } else if (!coreAligned) {
+    status = "WAIT_CORE_CONFLICT";
+    directionReason = "WAIT · Multi-source direction conflicts with the verified 30M / 15M / 5M core direction.";
+  } else {
+    status = "READY";
+    directionReason = candidateDirection + " · " + (candidateDirection === "BULLISH" ? bullishPct : bearishPct).toFixed(1)
+      + "% weighted agreement; core MTF and verified source votes are aligned.";
   }
+  const direction = status === "READY" ? candidateDirection : "WAIT";
+  const directionalAgreementPct = status === "READY"
+    ? (direction === "BULLISH" ? bullishPct : bearishPct) : null;
   const strongestPct = Math.max(bullishPct, bearishPct, mixedPct);
   return {
-    status: eligible ? "READY" : "INSUFFICIENT",
+    status,
     direction,
+    candidateDirection,
+    coreDirection: coreDirection || "WAIT",
+    coreAligned: Boolean(coreAligned),
+    directionReason,
+    directionalAgreementPct,
     bullishPct,
     bearishPct,
     mixedPct,
     coveragePct,
     activeSources: factors.length,
-    availableWeight: coveragePct,
+    totalSources: Object.keys(OUTLOOK_WEIGHTS).length,
+    availableWeight: totalWeight,
+    totalPossibleWeight,
     strongestPct,
-    decisionThresholdPct: 55,
+    decisionThresholdPct: 68,
     factors,
     asOf: new Date(now).toISOString(),
-    method: "WEIGHTED_SOURCE_AGREEMENT_V1",
+    method: "WEIGHTED_SOURCE_AGREEMENT_V2_CORE_ALIGNED",
     calibration: "NOT_BACKTESTED",
-    disclaimer: "Percentages are weighted shares of currently available source votes, not win probability or historical accuracy. Forecast requires a fresh in-session quote, core MTF source, at least 3 live sources and 60% source-weight coverage."
-  };
-}
+    confidenceMeaning: "WEIGHTED_SHARE_OF_VERIFIED_SOURCE_VOTES",
+    disclaimer: "Directional agreement is the weighted share of available verified source votes, not a win probability, calibrated confidence or historical accuracy. Final direction is shown only when fresh in-session data, at least 3 verified source groups, at least 60% total source-weight coverage, 68% directional agreement and core 30M/15M/5M alignment all pass."
+  };}
 
 export function buildMarketImpact({
   componentRows = null,

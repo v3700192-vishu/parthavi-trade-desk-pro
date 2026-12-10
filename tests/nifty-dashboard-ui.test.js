@@ -48,3 +48,19 @@ test("dashboard includes a NIFTY futures five-level order-book panel", () => {
   assert.ok(html.includes("renderOrderBook(ob)"));
   assert.match(html, /NIFTY spot index itself has no tradable order book/);
 });
+
+test("main NIFTY panel displays the unified direction with weighted source agreement", () => {
+  assert.match(html, /NIFTY DIRECTION AI · MULTI-SOURCE CONSENSUS/);
+  assert.ok(html.includes('u?.status==="READY"&&["BULLISH","BEARISH"].includes(u.direction)'));
+  assert.match(html, /DIRECTIONAL AGREEMENT · WITHHELD/);
+  assert.match(html, /not a win probability/i);
+  assert.ok(html.includes("ORDER_BOOK_DEPTH"));
+  assert.ok(html.includes("directionAgreementBar"));
+  assert.ok(html.includes("u?.totalSources??7"));
+});
+
+test("the source audit is secondary and does not render a second final direction", () => {
+  assert.match(html, /NIFTY Source Agreement Audit/);
+  assert.doesNotMatch(html, /id="outlookDirection"/);
+  assert.match(html, /68% weighted-agreement gate/);
+});

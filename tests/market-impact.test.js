@@ -356,13 +356,18 @@ test("unified outlook reports weighted source agreement, not probability", () =>
   });
   assert.equal(result.status, "READY");
   assert.equal(result.direction, "BULLISH");
+  assert.equal(result.candidateDirection, "BULLISH");
+  assert.equal(result.coreAligned, true);
+  assert.equal(result.directionalAgreementPct, 85);
   assert.equal(result.bullishPct, 85);
   assert.equal(result.bearishPct, 10);
   assert.equal(result.mixedPct, 5);
-  assert.equal(result.coveragePct, 100);
+  assert.equal(result.coveragePct, 95.2);
   assert.equal(result.activeSources, 6);
+  assert.equal(result.totalSources, 7);
+  assert.equal(result.decisionThresholdPct, 68);
   assert.equal(result.calibration, "NOT_BACKTESTED");
-  assert.match(result.disclaimer, /not win probability/i);
+  assert.match(result.disclaimer, /not a win probability/i);
 });
 
 test("unified outlook returns MIXED when no direction has 55% weighted support", () => {
@@ -376,8 +381,10 @@ test("unified outlook returns MIXED when no direction has 55% weighted support",
     marketSessionLikely: true,
     now
   });
-  assert.equal(result.status, "READY");
-  assert.equal(result.direction, "MIXED");
+  assert.equal(result.status, "WAIT_SOURCE_AGREEMENT");
+  assert.equal(result.direction, "WAIT");
+  assert.equal(result.candidateDirection, "WAIT");
+  assert.equal(result.directionalAgreementPct, null);
   assert.equal(result.bullishPct, 50);
   assert.equal(result.bearishPct, 35);
   assert.equal(result.mixedPct, 15);
@@ -391,8 +398,9 @@ test("unified outlook blocks forecast when market is closed or source coverage i
     marketSessionLikely: false,
     now
   });
-  assert.equal(closed.status, "INSUFFICIENT");
-  assert.equal(closed.direction, "INSUFFICIENT");
+  assert.equal(closed.status, "WAIT_MARKET_CLOSED");
+  assert.equal(closed.direction, "WAIT");
+  assert.equal(closed.directionalAgreementPct, null);
 
   const thin = buildUnifiedOutlook({
     prediction: { direction: "BULLISH", quoteFresh: true, signalReady: true },
@@ -400,9 +408,10 @@ test("unified outlook blocks forecast when market is closed or source coverage i
     marketSessionLikely: true,
     now
   });
-  assert.equal(thin.coveragePct, 45);
-  assert.equal(thin.status, "INSUFFICIENT");
-  assert.equal(thin.direction, "INSUFFICIENT");
+  assert.equal(thin.coveragePct, 42.9);
+  assert.equal(thin.status, "WAIT_SOURCE_COVERAGE");
+  assert.equal(thin.direction, "WAIT");
+  assert.equal(thin.directionalAgreementPct, null);
 });
 
 test("15-minute option OI vote needs a snapshot near the 15-minute baseline", () => {
@@ -458,4 +467,51 @@ test("closed NSE session prevents option-chain votes in market impact", () => {
   });
   assert.equal(result.options.bias, "INSUFFICIENT");
   assert.equal(result.votes.some(x => x.source === "NEAR_ATM_15M_OPTION_OI"), false);
+});
+
+test("unified direction requires 68% weighted agreement and core MTF alignment", () => {
+  const base = {
+    prediction: { direction: "BULLISH", quoteFresh: true, signalReady: true },
+    constituents: { status: "LIVE", bias: "BULLISH" },
+    sectorIndices: { status: "LIVE", bias: "BULLISH" },
+    options: { status: "LIVE", bias: "BULLISH", oi15m: { status: "READY" } },
+    marketSessionLikely: true,
+    now
+  };
+  const aligned = buildUnifiedOutlook(base);
+  assert.equal(aligned.status, "READY");
+  assert.equal(aligned.direction, "BULLISH");
+  assert.equal(aligned.directionalAgreementPct, 100);
+  assert.equal(aligned.coreAligned, true);
+  assert.equal(aligned.calibration, "NOT_BACKTESTED");
+
+  const opposing = buildUnifiedOutlook({
+    ...base,
+    constituents: { status: "LIVE", bias: "BEARISH" },
+    sectorIndices: { status: "LIVE", bias: "BEARISH" },
+    options: { status: "LIVE", bias: "BEARISH", oi15m: { status: "READY" } },
+    patterns: { status: "READY", bias: "BEARISH" },
+    orderBook: { status: "LIVE", bias: "BEARISH" },
+    news: { status: "LIVE", matchedCount: 1, positiveCount: 0, negativeCount: 1 }
+  });
+  assert.equal(opposing.candidateDirection, "WAIT");
+  assert.equal(opposing.direction, "WAIT");
+  assert.equal(opposing.directionalAgreementPct, null);
+});
+
+test("unified direction remains WAIT if the core MTF signal itself is WAIT", () => {
+  const result = buildUnifiedOutlook({
+    prediction: {
+      direction: "WAIT", quoteFresh: true, signalReady: false,
+      frames: { "5M": {}, "15M": {}, "30M": {} }
+    },
+    constituents: { status: "LIVE", bias: "BULLISH" },
+    sectorIndices: { status: "LIVE", bias: "BULLISH" },
+    options: { status: "LIVE", bias: "BULLISH", oi15m: { status: "READY" } },
+    marketSessionLikely: true,
+    now
+  });
+  assert.equal(result.direction, "WAIT");
+  assert.equal(result.status, "WAIT_CORE_MTF");
+  assert.equal(result.directionalAgreementPct, null);
 });

@@ -158,6 +158,26 @@ body{padding:0!important;color:#fff8f4!important;background:radial-gradient(2px 
 .depth-table{min-width:620px}
 
 </style>
+<style id="nifty-direction-ai-consensus-css">
+.consensus-hero{border-color:rgba(255,213,46,.58);box-shadow:0 16px 42px rgba(0,0,0,.34),0 0 0 1px rgba(255,213,46,.08) inset}
+.consensus-hero .label{color:#ffe36b;font-weight:950;letter-spacing:.18em}
+.consensus-hero .direction{font-size:clamp(58px,14vw,94px);text-shadow:0 8px 34px rgba(0,0,0,.3)}
+.consensus-hero .overall-score{font-size:clamp(20px,4vw,28px);letter-spacing:.07em;margin-top:14px;color:#ffe36b}
+.consensus-hero .score-note{font-size:9px;color:#d8c4cc;letter-spacing:.08em}
+.direction-agreement-meter{height:9px;max-width:520px;margin:12px auto 0;border-radius:20px;overflow:hidden;background:rgba(255,255,255,.12);border:1px solid rgba(255,213,46,.16)}
+.direction-agreement-meter i{display:block;height:100%;width:0;background:#ffd52e;transition:width .3s ease}
+.direction-agreement-meter i.bull{background:#55d6a0}.direction-agreement-meter i.bear{background:#ff7884}
+.direction-agreement-meta{margin:6px auto 0;max-width:680px;color:#cdbbc2;font-size:9px;line-height:1.45}
+.source-audit-panel .outlook-main strong{color:#ffe36b;font-size:19px;letter-spacing:.08em}
+.source-audit-panel .outlook-bar-row{grid-template-columns:94px 1fr 48px}
+.source-audit-panel .outlook-factors{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:600px){
+ .consensus-hero .direction{font-size:clamp(54px,15vw,76px)}
+ .consensus-hero .overall-score{font-size:19px}
+ .source-audit-panel .outlook-bar-row{grid-template-columns:82px 1fr 42px;gap:6px}
+ .source-audit-panel .outlook-factors{grid-template-columns:1fr 1fr}
+}
+</style>
 </head>
 <body>
 <header class="topbar">
@@ -409,8 +429,8 @@ AAZlTIhgAA==
 <main class="wrap">
 <div class="pagehead"><div><div class="eyebrow">PARTHAVI MARKET INTELLIGENCE</div><h1>NIFTY Direction Monitor</h1><p>30M bias → 15M setup → 5M entry; all three must align or WAIT</p></div><div class="tag">NO ORDER EXECUTION</div></div>
 
-<section class="card">
-<div class="center"><div class="label">NIFTY 50 · MARKET DIRECTION</div><div id="direction" class="direction mix">WAIT</div><div id="reason" class="reason">Connect FYERS to calculate the current NIFTY direction.</div><div id="overallScore" class="overall-score">OVERALL MODEL SCORE · —</div><div class="score-note">Signed indicator-alignment score · not a win probability</div><div id="status" class="status">Waiting for verified market data</div><div id="lastUpdated" class="last-updated">LAST PREDICTION REFRESH · WAITING</div><div id="lastClosedLine" class="lastclosed"></div></div>
+<section class="card consensus-hero">
+<div class="center"><div class="label">NIFTY DIRECTION AI · MULTI-SOURCE CONSENSUS</div><div id="direction" class="direction mix">WAIT</div><div id="reason" class="reason">Connect FYERS and wait for verified source agreement.</div><div id="overallScore" class="overall-score">DIRECTIONAL AGREEMENT · WITHHELD</div><div class="score-note">Weighted share of verified source votes · NOT a win probability</div><div class="direction-agreement-meter"><i id="directionAgreementBar"></i></div><div id="directionAgreementMeta" class="direction-agreement-meta">A directional percentage appears only after all verification gates pass.</div><div id="status" class="status">Waiting for verified market data</div><div id="lastUpdated" class="last-updated">LAST PREDICTION REFRESH · WAITING</div><div id="lastClosedLine" class="lastclosed"></div></div>
 <div class="actions"><a class="connect-link" id="connect" href="https://parthavi-nifty-direction-ai.onrender.com/api/fyers/connect" target="_self">CONNECT FYERS</a><button class="secondary" id="refresh" type="button">REFRESH</button></div>
 <div class="grid">
 <div class="frame"><small>5M ENTRY</small><b id="f5">—</b><span class="frame-score" id="f5score">MODEL SCORE · —</span></div>
@@ -425,22 +445,22 @@ AAZlTIhgAA==
 <div><span id="vixLabel">INDIA VIX LAST QUOTE</span><strong id="vix">—</strong><small id="vixTime" class="meta-time">Waiting for quote</small></div>
 </div>
 </section>
-<section class="outlook-panel" aria-labelledby="outlookTitle">
+<section class="outlook-panel source-audit-panel" aria-labelledby="outlookTitle">
  <div class="outlook-head">
-  <div><div class="outlook-kicker">MULTI-SOURCE FORECAST · WEIGHTED OUTLOOK</div><h2 id="outlookTitle">NIFTY Unified Outlook</h2><p>Core MTF · NIFTY 50 breadth · sectors · 15M option OI · chart patterns · NSE disclosures</p></div>
+  <div><div class="outlook-kicker">EVIDENCE ENGINE · 7 VERIFIED SOURCE GROUPS</div><h2 id="outlookTitle">NIFTY Source Agreement Audit</h2><p>Technical MTF · NIFTY 50 · sectors · option OI · Futures Order Book · chart patterns · NSE disclosures</p></div>
   <span id="outlookTag" class="outlook-tag">WAIT / INSUFFICIENT</span>
  </div>
  <div class="outlook-main">
-  <div><strong id="outlookDirection" class="mix">WAIT</strong><small id="outlookSummary">Waiting for verified live sources.</small></div>
-  <div class="outlook-coverage"><span>SOURCE COVERAGE</span><b id="outlookCoverage">0%</b><small id="outlookSources">0 of 6 sources</small></div>
+  <div><strong id="outlookAuditHeading">SOURCE AUDIT</strong><small id="outlookSummary">Waiting for verified source data.</small></div>
+  <div class="outlook-coverage"><span>VERIFIED WEIGHT COVERAGE</span><b id="outlookCoverage">0%</b><small id="outlookSources">0 of 7 source groups</small></div>
  </div>
  <div class="outlook-bars">
-  <div class="outlook-bar-row"><label>BULLISH</label><div class="outlook-track"><i id="outlookBullBar" class="bull"></i></div><b id="outlookBullPct">0%</b></div>
-  <div class="outlook-bar-row"><label>BEARISH</label><div class="outlook-track"><i id="outlookBearBar" class="bear"></i></div><b id="outlookBearPct">0%</b></div>
-  <div class="outlook-bar-row"><label>MIXED</label><div class="outlook-track"><i id="outlookMixBar" class="mix"></i></div><b id="outlookMixPct">0%</b></div>
+  <div class="outlook-bar-row"><label>BULLISH VOTES</label><div class="outlook-track"><i id="outlookBullBar" class="bull"></i></div><b id="outlookBullPct">0%</b></div>
+  <div class="outlook-bar-row"><label>BEARISH VOTES</label><div class="outlook-track"><i id="outlookBearBar" class="bear"></i></div><b id="outlookBearPct">0%</b></div>
+  <div class="outlook-bar-row"><label>MIXED VOTES</label><div class="outlook-track"><i id="outlookMixBar" class="mix"></i></div><b id="outlookMixPct">0%</b></div>
  </div>
- <div id="outlookFactors" class="outlook-factors"><div class="outlook-factor"><span>DATA STATUS</span><b>WAITING</b><small>Verified factors will appear here.</small></div></div>
- <p id="outlookDisclaimer" class="outlook-disclaimer">Percentages are weighted source agreement, not win probability or historical accuracy.</p>
+ <div id="outlookFactors" class="outlook-factors"><div class="outlook-factor"><span>SOURCE STATUS</span><b>WAITING</b><small>Verified votes and missing sources will appear here.</small></div></div>
+ <p id="outlookDisclaimer" class="outlook-disclaimer">Directional agreement is the weighted share of verified source votes, not win probability or historical accuracy.</p>
 </section>
 <section class="pcr-panel depth-panel" aria-labelledby="depthTitle">
  <div class="pcr-head"><div><div class="pcr-kicker">FYERS MARKET DEPTH · LIVE FIVE LEVELS</div><h2 id="depthTitle">NIFTY FUTURES ORDER BOOK</h2><p>Nearest active NIFTY futures contract · Bid/Ask liquidity · order count · spread · depth imbalance</p></div><span id="depthStatus" class="pcr-status">WAITING FOR DATA</span></div>
@@ -568,31 +588,28 @@ function renderUnifiedOutlook(u){
  const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
  const pct=value=>Number.isFinite(Number(value))?Number(value).toFixed(1)+"%":"0.0%";
  const factors=Array.isArray(u?.factors)?u.factors:[];
- const ready=u?.status==="READY"&&["BULLISH","BEARISH","MIXED"].includes(u.direction);
- const direction=ready?u.direction:"WAIT";
- const node=$("outlookDirection");
- if(node){node.textContent=direction;node.className=direction==="BULLISH"?"bull":direction==="BEARISH"?"bear":"mix";}
- show("outlookTag",ready?u.direction:"WAIT / INSUFFICIENT");
+ const ready=u?.status==="READY"&&["BULLISH","BEARISH"].includes(u.direction)
+  &&Number.isFinite(Number(u.directionalAgreementPct));
+ show("outlookTag",ready?"CONSENSUS READY":("WAIT · "+String(u?.status||"DATA UNAVAILABLE").replaceAll("_"," ")));
  show("outlookCoverage",pct(u?.coveragePct||0));
- show("outlookSources",(u?.activeSources??0)+" of 6 sources");
+ show("outlookSources",(u?.activeSources??0)+" of "+(u?.totalSources??7)+" source groups");
  show("outlookBullPct",pct(u?.bullishPct||0));
  show("outlookBearPct",pct(u?.bearishPct||0));
  show("outlookMixPct",pct(u?.mixedPct||0));
- const setBar=(id,value)=>{const el=$(id);if(el)el.style.width=Math.max(0,Math.min(100,Number(value)||0))+"%";};
+ const setBar=(id,value)=>{const node=$(id);if(node)node.style.width=Math.max(0,Math.min(100,Number(value)||0))+"%";};
  setBar("outlookBullBar",u?.bullishPct);setBar("outlookBearBar",u?.bearishPct);setBar("outlookMixBar",u?.mixedPct);
  const summary=ready
-  ?"Weighted source outlook from "+factors.length+" live/verified factors. It is not a win-rate estimate."
-  :!u?"Unified outlook data unavailable."
-  :u.coveragePct<60
-   ?"WAIT · Only "+pct(u.coveragePct)+" source-weight coverage; at least 60% and 3 sources are required."
-   :"WAIT · A fresh in-session core quote and 3 valid sources are required.";
+  ?"The single direction above passed the 68% weighted-agreement gate and agrees with core 30M / 15M / 5M."
+  :!u?"Unified source data unavailable."
+  :(u.directionReason||"WAIT · Verified source agreement is incomplete.");
  show("outlookSummary",summary);
  const labels={
   CORE_MTF:"CORE 30M / 15M / 5M",
   NIFTY50_BREADTH:"NIFTY 50 BREADTH",
   SECTOR_INDICES:"SECTOR INDICES",
   OPTION_OI_15M:"15M OPTION OI",
-  CHART_PATTERNS:"CHART PATTERNS",
+  ORDER_BOOK_DEPTH:"NIFTY FUTURES ORDER BOOK",
+  CHART_PATTERNS:"MULTI-TIMEFRAME PATTERNS",
   CORPORATE_NEWS:"NSE DISCLOSURES"
  };
  const box=$("outlookFactors");
@@ -608,11 +625,11 @@ function renderUnifiedOutlook(u){
   if(!factors.length){
    const item=document.createElement("div");item.className="outlook-factor";
    const title=document.createElement("span");title.textContent="NO VERIFIED SOURCE VOTES";
-   const detail=document.createElement("small");detail.textContent="Connect FYERS and wait for live source data.";
+   const detail=document.createElement("small");detail.textContent="Connect FYERS and wait for fresh in-session data.";
    item.append(title,detail);box.appendChild(item);
   }
  }
- show("outlookDisclaimer",u?.disclaimer||"Percentages are weighted source agreement, not win probability or historical accuracy.");
+ show("outlookDisclaimer",u?.disclaimer||"Directional agreement is a weighted share of verified sources, not probability.");
 }
 function renderOptionChain(o){
  const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
@@ -752,25 +769,34 @@ function renderMarketImpact(m){
 
 function render(data){
  const p=data.prediction;
+ const u=data.marketImpact?.unifiedOutlook;
  const marketOpen=data.market?.sessionLikely===true;
  const live=!!(p.signalReady===true&&p.quoteFresh&&p.status==="VERIFIED_FYERS_DATA"&&marketOpen);
- const d=live&&(p.direction==="BULLISH"||p.direction==="BEARISH")?p.direction:"WAIT";
+ const d=u?.status==="READY"&&["BULLISH","BEARISH"].includes(u.direction)
+   &&Number.isFinite(Number(u.directionalAgreementPct))?u.direction:"WAIT";
  $("direction").textContent=d;$("direction").className="direction "+(d==="BULLISH"?"bull":d==="BEARISH"?"bear":"mix");
- $("reason").textContent=!p.quoteFresh?"WAIT · FYERS NIFTY quote is stale or missing. Live direction is blocked; last completed candles are for reference only.":!marketOpen?"WAIT · NSE market is closed, outside regular hours, or on an exchange holiday.":!p.signalReady&&p.reasons?.includes("INSUFFICIENT_COMPLETED_CANDLES")?"WAIT · Completed 5M/15M/30M history is insufficient. 1H is context only and does not block the forecast.":p.note||"";
- $("status").textContent=!p.quoteFresh
-   ?"LIVE QUOTE STALE · SIGNAL BLOCKED"
-   :!marketOpen
-     ?"MARKET CLOSED / NSE HOLIDAY · LIVE SIGNAL DISABLED"
-     :!p.signalReady
-       ?"QUOTE VERIFIED · WAITING FOR COMPLETED CORE HISTORY"
-       :d==="WAIT"
-         ?"LIVE DATA VERIFIED · 30M / 15M / 5M NOT ALIGNED"
-         :"LIVE DATA VERIFIED · "+p.candles5m+" COMPLETED 5M CANDLES";
+ $("reason").textContent=d!=="WAIT"
+   ?(u.directionReason||"Verified multi-source consensus.")
+   :!marketOpen?"WAIT · NSE market is closed; live direction and percentage are withheld."
+   :!p.quoteFresh?"WAIT · FYERS NIFTY quote is stale or missing; live direction is blocked."
+   :!p.signalReady?"WAIT · The strict 30M / 15M / 5M core signal is not fully aligned."
+   :(u?.directionReason||"WAIT · Verified multi-source agreement is incomplete.");
+ $("status").textContent=d!=="WAIT"
+   ?"LIVE CONSENSUS · "+(u.activeSources||0)+"/"+(u.totalSources||7)+" SOURCES VERIFIED"
+   :("DIRECTION WITHHELD · "+String(u?.status||"SOURCE DATA UNAVAILABLE").replaceAll("_"," "));
  $("status").className="status";
  $("f5").textContent=frameLabel(p.frames["5M"]);$("f15").textContent=frameLabel(p.frames["15M"]);$("f30").textContent=frameLabel(p.frames["30M"]);
  $("f60").textContent=p.frames["1H"]?frameLabel(p.frames["1H"]):"CONTEXT ONLY";
  const scoreText=x=>Number.isFinite(Number(x))?((Number(x)>0?"+":"")+Number(x).toFixed(3)):"—";
- $("overallScore").textContent="OVERALL MODEL SCORE · "+scoreText(p.score);
+ $("overallScore").textContent=d!=="WAIT"
+   ?"DIRECTIONAL AGREEMENT · "+Number(u.directionalAgreementPct).toFixed(1)+"%"
+   :"DIRECTIONAL AGREEMENT · WITHHELD";
+ const meter=$("directionAgreementBar");
+ if(meter){meter.style.width=d!=="WAIT"?Number(u.directionalAgreementPct)+"%":"0%";meter.className=d.toLowerCase();}
+ const meterMeta=$("directionAgreementMeta");
+ if(meterMeta)meterMeta.textContent=d!=="WAIT"
+   ?u.activeSources+" of "+u.totalSources+" source groups verified · "+Number(u.coveragePct).toFixed(1)+"% source-weight coverage"
+   :(u?.directionReason||"Directional percentage is withheld until all gates pass.");
  $("f5score").textContent="MODEL SCORE · "+scoreText(p.frames["5M"]?.score);
  $("f15score").textContent="MODEL SCORE · "+scoreText(p.frames["15M"]?.score);
  $("f30score").textContent="MODEL SCORE · "+scoreText(p.frames["30M"]?.score);
