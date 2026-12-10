@@ -250,7 +250,7 @@ export function detectNiftyChartPatterns(candles) {
   };
 }
 
-export function summarizeNiftyOptionChain(response, now = Date.now(), history = [], underlyingPrice = null, snapshotAt = now) {
+export function summarizeNiftyOptionChain(response, now = Date.now(), history = [], underlyingPrice = null, snapshotAt = now, marketSessionLikely = true) {
   const data=response?.data||response, chain=Array.isArray(data?.optionsChain)?data.optionsChain:[];
   const globalCallOi=finite(data?.callOi),globalPutOi=finite(data?.putOi);
   const fetchedMs=typeof snapshotAt==="number"?snapshotAt:Date.parse(snapshotAt);
@@ -324,12 +324,13 @@ export function summarizeNiftyOptionChain(response, now = Date.now(), history = 
   }
   let bias="WARMING",contextText="Waiting for a full 15-minute option OI comparison";
   if(!fresh){bias="INSUFFICIENT";contextText="Option-chain snapshot is stale; no PCR direction vote is allowed";}
+  else if(!marketSessionLikely){bias="INSUFFICIENT";contextText="NSE regular session is closed; option-chain values are context only, not a direction vote";}
   else if(oi15m.status==="READY"&&nearPcr!==null){
     if(nearPcr>=1.15&&oi15m.putChange>0&&oi15m.putChange>oi15m.callChange){bias="BULLISH";contextText="Near-ATM PCR is elevated and put-side OI expanded faster over 15 minutes";}
     else if(nearPcr<=0.85&&oi15m.callChange>0&&oi15m.callChange>oi15m.putChange){bias="BEARISH";contextText="Near-ATM PCR is low and call-side OI expanded faster over 15 minutes";}
     else{bias="MIXED";contextText="Near-ATM PCR and 15-minute OI changes do not confirm one direction";}
   }
-  return {status:fresh?"LIVE":"STALE",source:"FYERS_OPTION_CHAIN",sampledAt:Number.isFinite(fetchedMs)?new Date(fetchedMs).toISOString():new Date(now).toISOString(),snapshotAgeSec,spotPrice:spot,expiry:data?.expiryData?.[0]?.date||null,strikeCount:strikes.length,globalCallOi,globalPutOi,globalPcr:round(globalPutOi/globalCallOi,3),nearAtmCallOi:nearCallOi,nearAtmPutOi:nearPutOi,nearAtmPcr:round(nearPcr,3),nearAtmCallOiChangeDaily,nearAtmPutOiChangeDaily,oi15m,atmStrike,atmCallGreeks:atmCall?.greeks||null,atmPutGreeks:atmPut?.greeks||null,atmCall:atmCall?legSummary(atmCall):null,atmPut:atmPut?legSummary(atmPut):null,callWall:callWall?{strike:Number(callWall.strike_price),oi:finite(callWall.oi)}:null,putWall:putWall?{strike:Number(putWall.strike_price),oi:finite(putWall.oi)}:null,topCallOiStrikes:topRows(calls),topPutOiStrikes:topRows(puts),maxPain,maxPainPayout:Number.isFinite(minPayout)?round(minPayout,0):null,strikeRows,bias:fresh?bias:"INSUFFICIENT",context:contextText};
+  return {status:fresh?"LIVE":"STALE",source:"FYERS_OPTION_CHAIN",sampledAt:Number.isFinite(fetchedMs)?new Date(fetchedMs).toISOString():new Date(now).toISOString(),snapshotAgeSec,spotPrice:spot,expiry:data?.expiryData?.[0]?.date||null,strikeCount:strikes.length,globalCallOi,globalPutOi,globalPcr:round(globalPutOi/globalCallOi,3),nearAtmCallOi:nearCallOi,nearAtmPutOi:nearPutOi,nearAtmPcr:round(nearPcr,3),nearAtmCallOiChangeDaily,nearAtmPutOiChangeDaily,oi15m,atmStrike,atmCallGreeks:atmCall?.greeks||null,atmPutGreeks:atmPut?.greeks||null,atmCall:atmCall?legSummary(atmCall):null,atmPut:atmPut?legSummary(atmPut):null,callWall:callWall?{strike:Number(callWall.strike_price),oi:finite(callWall.oi)}:null,putWall:putWall?{strike:Number(putWall.strike_price),oi:finite(putWall.oi)}:null,topCallOiStrikes:topRows(calls),topPutOiStrikes:topRows(puts),maxPain,maxPainPayout:Number.isFinite(minPayout)?round(minPayout,0):null,strikeRows,bias:fresh&&marketSessionLikely?bias:"INSUFFICIENT",marketSessionLikely,context:contextText};
 }
 function xmlDecode(value) {
   return String(value || "")
@@ -456,7 +457,7 @@ export function buildUnifiedOutlook({
     add("SECTOR_INDICES", validBias(sectorIndices.bias), "Live NIFTY sector index breadth ("+
       (sectorIndices.freshCount ?? 0)+"/"+(sectorIndices.total ?? 0)+" fresh)");
   }
-  if (options?.status === "LIVE" && options?.oi15m?.status === "READY") {
+  if (marketSessionLikely && options?.status === "LIVE" && options?.oi15m?.status === "READY") {
     add("OPTION_OI_15M", validBias(options.bias), "Near-ATM option PCR + matched 15-minute CE/PE OI change");
   }
   if (patterns?.status === "READY") {
@@ -530,7 +531,7 @@ export function buildMarketImpact({
   const componentSnapshotAt = componentSnapshotFetchedAt ?? now;
   const constituents = summarizeNifty50Constituents(componentRows, now, componentSnapshotAt);
   const sectorIndices = summarizeNiftySectorIndices(sectorIndexRows, now, componentSnapshotAt);
-  const options = summarizeNiftyOptionChain(optionChainResponse, now, optionOiHistory, underlyingPrice, optionChainSnapshotFetchedAt ?? now);
+  const options = summarizeNiftyOptionChain(optionChainResponse, now, optionOiHistory, underlyingPrice, optionChainSnapshotFetchedAt ?? now, marketSessionLikely);
   const news = parseNseCorporateNews(newsXml, now);
   const patternByTimeframe = {
     "5M": detectNiftyChartPatterns(candles),
@@ -553,7 +554,7 @@ export function buildMarketImpact({
   if (sectorIndices.status === "LIVE" && ["BULLISH", "BEARISH"].includes(sectorIndices.bias)) {
     votes.push({ source: "NIFTY_SECTOR_INDICES", bias: sectorIndices.bias });
   }
-  if (options.status === "LIVE" && options.oi15m?.status === "READY" && ["BULLISH", "BEARISH"].includes(options.bias)) {
+  if (marketSessionLikely && options.status === "LIVE" && options.oi15m?.status === "READY" && ["BULLISH", "BEARISH"].includes(options.bias)) {
     votes.push({ source: "NEAR_ATM_15M_OPTION_OI", bias: options.bias });
   }
   if (["BULLISH", "BEARISH"].includes(patterns.bias)) {

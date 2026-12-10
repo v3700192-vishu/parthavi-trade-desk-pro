@@ -367,3 +367,39 @@ test("stale option-chain snapshots never produce a directional PCR vote", () => 
   assert.equal(result.bias, "INSUFFICIENT");
   assert.equal(result.snapshotAgeSec, 180);
 });
+
+
+test("PCR direction remains WAIT outside NSE regular market hours", () => {
+  const history = [{
+    at: now - 15 * 60 * 1000,
+    rows: [
+      { type: "CE", strike: 24800, oi: 45 }, { type: "CE", strike: 24900, oi: 70 },
+      { type: "CE", strike: 25000, oi: 80 }, { type: "CE", strike: 25100, oi: 110 },
+      { type: "PE", strike: 24800, oi: 55 }, { type: "PE", strike: 24900, oi: 115 },
+      { type: "PE", strike: 25000, oi: 120 }, { type: "PE", strike: 25100, oi: 75 }
+    ]
+  }];
+  const result = summarizeNiftyOptionChain(bullishOptions, now, history, 25000, now, false);
+  assert.equal(result.status, "LIVE");
+  assert.equal(result.marketSessionLikely, false);
+  assert.equal(result.bias, "INSUFFICIENT");
+});
+
+test("closed NSE session prevents option-chain votes in market impact", () => {
+  const history = [{
+    at: now - 15 * 60 * 1000,
+    rows: [
+      { type: "CE", strike: 24800, oi: 45 }, { type: "CE", strike: 24900, oi: 70 },
+      { type: "CE", strike: 25000, oi: 80 }, { type: "CE", strike: 25100, oi: 110 },
+      { type: "PE", strike: 24800, oi: 55 }, { type: "PE", strike: 24900, oi: 115 },
+      { type: "PE", strike: 25000, oi: 120 }, { type: "PE", strike: 25100, oi: 75 }
+    ]
+  }];
+  const result = buildMarketImpact({
+    componentRows: makeRows(1), optionChainResponse: bullishOptions,
+    optionOiHistory: history, underlyingPrice: 25000,
+    coreDirection: "BULLISH", marketSessionLikely: false, now
+  });
+  assert.equal(result.options.bias, "INSUFFICIENT");
+  assert.equal(result.votes.some(x => x.source === "NEAR_ATM_15M_OPTION_OI"), false);
+});

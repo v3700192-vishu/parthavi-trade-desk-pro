@@ -159,7 +159,7 @@ async function getNiftyOptionChain(){
         .map(x=>({type:String(x.option_type).toUpperCase(),strike:Number(x.strike_price),oi:Number(x.oi),ltp:Number.isFinite(Number(x.ltp))?Number(x.ltp):null}))
         .filter(x=>Number.isFinite(x.strike)&&Number.isFinite(x.oi));
       const previous=optionOiSnapshots.at(-1);
-      if(!previous||sampledAt-previous.at>=55*1000){
+      if(nseRegularMarketOpen(new Date(sampledAt))&&(!previous||sampledAt-previous.at>=55*1000)){
         optionOiSnapshots.push({at:sampledAt,rows});
         while(optionOiSnapshots.length&&sampledAt-optionOiSnapshots[0].at>45*60*1000)optionOiSnapshots.shift();
         if(optionOiSnapshots.length>50)optionOiSnapshots.splice(0,optionOiSnapshots.length-50);

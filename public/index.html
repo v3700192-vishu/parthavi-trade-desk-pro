@@ -604,8 +604,8 @@ function renderOptionChain(o){
   ["pcrGlobal","pcrNear","pcr15mChange","pcrCallOi","pcrPutOi","pcrAtmMaxPain","pcrSpotExpiry","pcrCallDaily","pcrPutDaily","pcr15mAge","pcrOi15m","pcrPremium15m","pcrWalls","pcrGreeks","pcrTopCalls","pcrTopPuts"].forEach(id=>show(id,"—"));
   const body=$("pcrStrikeRows");if(body){body.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.className="pcr-empty";td.textContent="No current option-chain snapshot.";tr.appendChild(td);body.appendChild(tr);}return;
  }
- show("pcrStatus","LIVE · "+num(o.snapshotAgeSec,0)+"s OLD");
- decision(o.bias==="BULLISH"||o.bias==="BEARISH"?o.bias:o.bias==="MIXED"?"MIXED":"WAIT",o.context+" · Supporting option-chain confirmation only; core 30M/15M/5M rule is unchanged.");
+ show("pcrStatus",o.marketSessionLikely?"LIVE · "+num(o.snapshotAgeSec,0)+"s OLD":"MARKET CLOSED · SNAPSHOT");
+ decision(!o.marketSessionLikely?"WAIT":o.bias==="BULLISH"||o.bias==="BEARISH"?o.bias:o.bias==="MIXED"?"MIXED":"WAIT",o.context+" · Supporting option-chain confirmation only; core 30M/15M/5M rule is unchanged.");
  show("pcrGlobal",pcr(o.globalPcr));show("pcrGlobalHint",Number(o.globalPcr)>=1.15?"Put OI dominates · bullish context":Number(o.globalPcr)<=0.85?"Call OI dominates · bearish context":"Balanced / neutral PCR zone");
  show("pcrNear",pcr(o.nearAtmPcr));
  const oi=o.oi15m||{};

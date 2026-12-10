@@ -32,3 +32,9 @@ test("dashboard includes a complete PCR and option-chain intelligence panel", ()
   assert.match(html, /OI increases do not prove writing or buying/);
   assert.ok(html.includes("renderOptionChain(o)"));
 });
+
+
+test("PCR panel labels closed-session snapshots and forces WAIT", () => {
+  assert.ok(html.includes('o.marketSessionLikely?"LIVE · "'));
+  assert.ok(html.includes('!o.marketSessionLikely?"WAIT"'));
+});
