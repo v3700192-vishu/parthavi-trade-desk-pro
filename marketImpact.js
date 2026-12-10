@@ -473,9 +473,9 @@ const OUTLOOK_WEIGHTS = Object.freeze({
   NIFTY50_BREADTH: 20,
   SECTOR_INDICES: 15,
   OPTION_OI_15M: 15,
-  CHART_PATTERNS: 8,
+  CHART_PATTERNS: 10,
   ORDER_BOOK_DEPTH: 5,
-  CORPORATE_NEWS: 2
+  CORPORATE_NEWS: 5
 });
 
 function validBias(value) {
@@ -545,7 +545,7 @@ export function buildUnifiedOutlook({
   const bullishPct = share("BULLISH");
   const bearishPct = share("BEARISH");
   const mixedPct = share("MIXED");
-  const coveragePct = Number(totalWeight.toFixed(1));
+  const coveragePct = Math.min(100, Number(totalWeight.toFixed(1)));
   const hasCore = factors.some(x => x.key === "CORE_MTF");
   const eligible = liveQuote && hasCore && factors.length >= 3 && coveragePct >= 60;
   let direction = "INSUFFICIENT";

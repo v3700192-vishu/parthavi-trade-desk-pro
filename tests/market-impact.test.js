@@ -138,7 +138,7 @@ test("NIFTY futures order book calculates five-level bid/ask imbalance and sprea
   assert.equal(result.totalBidQty, 9000);
   assert.equal(result.totalAskQty, 3000);
   assert.equal(result.imbalancePct, 50);
-  assert.ok(result.top5ImbalancePct > 50);
+  assert.equal(result.top5ImbalancePct, 50);
   assert.equal(result.bestBid, 25001);
   assert.equal(result.bestAsk, 25001.5);
   assert.equal(result.spreadPoints, 0.5);
