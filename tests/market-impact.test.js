@@ -238,7 +238,7 @@ test("two agreeing live impact sources may support but do not override the core 
   const result = buildMarketImpact({
     componentRows: makeRows(1), optionChainResponse: bullishOptions,
     optionOiHistory: history, underlyingPrice: 25000,
-    candles: [], candles15m: [], candles30m: [], coreDirection: "BULLISH", now
+    candles: [], candles15m: [], candles30m: [], coreDirection: "BULLISH", marketSessionLikely: true, now
   });
   assert.equal(result.bias, "BULLISH");
   assert.equal(result.agreement, "SUPPORTS_CORE");
@@ -277,7 +277,7 @@ test("mixed constituent and option context does not force a new direction", () =
   const result = buildMarketImpact({
     componentRows: rows, optionChainResponse: bearishOptions,
     optionOiHistory: history, underlyingPrice: 25000,
-    coreDirection: "BEARISH", now
+    coreDirection: "BEARISH", marketSessionLikely: true, now
   });
   assert.equal(result.bias, "BEARISH");
   assert.equal(result.agreement, "SUPPORTS_CORE");
