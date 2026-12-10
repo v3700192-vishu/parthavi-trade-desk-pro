@@ -49,6 +49,14 @@ test("dashboard includes a NIFTY futures five-level order-book panel", () => {
   assert.match(html, /NIFTY spot index itself has no tradable order book/);
 });
 
+test("source panels explicitly render the PCR and Futures depth with market-session guards", () => {
+  assert.match(html, /o\.marketSessionLikely\?"LIVE · "/);
+  assert.match(html, /!o\.marketSessionLikely\?"WAIT"/);
+  assert.match(html, /NIFTY spot index itself has no tradable order book/);
+  assert.match(html, /function renderOptionChain\(o\)/);
+  assert.match(html, /function renderOrderBook\(o\)/);
+});
+
 test("main NIFTY panel displays the unified direction with weighted source agreement", () => {
   assert.match(html, /NIFTY DIRECTION AI · MULTI-SOURCE CONSENSUS/);
   assert.ok(html.includes('u?.status==="READY"&&["BULLISH","BEARISH"].includes(u.direction)'));
