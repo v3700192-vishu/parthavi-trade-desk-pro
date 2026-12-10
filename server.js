@@ -171,6 +171,7 @@ async function getNiftyOptionChain(){
   });
 }
 
+// NIFTY spot is an index, so use the nearest listed NIFTY FUT contract as its order-book proxy.
 async function getNiftyFrontFuture(){
   return cached("nifty-front-future",5*60*1000,async()=>{
     const payload=await fyers("/data/futures-chain",{symbol:"NSE:NIFTY50-INDEX"});
