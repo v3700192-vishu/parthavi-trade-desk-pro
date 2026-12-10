@@ -30,5 +30,5 @@ test("dashboard includes a complete PCR and option-chain intelligence panel", ()
     assert.ok(html.includes('id="'+id+'"'), "missing PCR field: "+id);
   }
   assert.match(html, /OI increases do not prove writing or buying/);
-  assert.match(html, /renderOptionChain\\(o\\)/);
+  assert.ok(html.includes("renderOptionChain(o)"));
 });
