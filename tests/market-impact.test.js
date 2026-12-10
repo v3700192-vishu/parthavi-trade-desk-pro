@@ -365,6 +365,8 @@ test("unified outlook reports weighted source agreement, not probability", () =>
   assert.equal(result.coveragePct, 95.2);
   assert.equal(result.activeSources, 6);
   assert.equal(result.totalSources, 7);
+  assert.equal(result.sourceAudit.length, 7);
+  assert.equal(result.sourceAudit.find(x => x.key === "ORDER_BOOK_DEPTH").active, false);
   assert.equal(result.decisionThresholdPct, 68);
   assert.equal(result.calibration, "NOT_BACKTESTED");
   assert.match(result.disclaimer, /not a win probability/i);

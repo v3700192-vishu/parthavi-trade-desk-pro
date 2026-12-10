@@ -561,9 +561,9 @@ export function buildUnifiedOutlook({
   if (!marketSessionLikely) {
     status = "WAIT_MARKET_CLOSED";
     directionReason = "WAIT · NSE regular market is closed; live directional output and its percentage are withheld.";
-  } else if (!liveQuote || prediction?.signalReady !== true) {
+  } else if (!liveQuote) {
     status = "WAIT_LIVE_QUOTE";
-    directionReason = "WAIT · A fresh in-session FYERS NIFTY quote and completed core signal are required.";
+    directionReason = "WAIT · A fresh in-session FYERS NIFTY quote is required.";
   } else if (!coreDirectional) {
     status = "WAIT_CORE_MTF";
     directionReason = "WAIT · 30M bias, 15M setup and 5M entry are not all aligned.";
@@ -585,6 +585,37 @@ export function buildUnifiedOutlook({
   const directionalAgreementPct = status === "READY"
     ? (direction === "BULLISH" ? bullishPct : bearishPct) : null;
   const strongestPct = Math.max(bullishPct, bearishPct, mixedPct);
+  const sourceReasons = {
+    CORE_MTF: !liveQuote ? "Fresh in-session NIFTY quote required"
+      : !coreDirectional ? "30M bias, 15M setup and 5M entry are not aligned or verified"
+      : "Verified core MTF direction",
+    NIFTY50_BREADTH: constituents?.status === "LIVE" ? "No valid directional breadth vote"
+      : "NIFTY 50 constituent breadth unavailable or stale",
+    SECTOR_INDICES: sectorIndices?.status === "LIVE" ? "No valid directional sector vote"
+      : "Sector index snapshot unavailable or stale",
+    OPTION_OI_15M: !marketSessionLikely ? "Market closed; 15M option OI vote disabled"
+      : options?.oi15m?.status !== "READY" ? "Verified 15-minute CE/PE OI comparison is not ready"
+      : "No valid option OI direction vote",
+    ORDER_BOOK_DEPTH: !marketSessionLikely ? "Market closed; live order-book vote disabled"
+      : orderBook?.status !== "LIVE" ? "Fresh five-level NIFTY Futures depth is unavailable"
+      : "No valid order-book direction vote",
+    CHART_PATTERNS: patterns?.status !== "READY" ? "Completed 5M / 15M / 30M pattern set is incomplete"
+      : "No valid multi-timeframe pattern vote",
+    CORPORATE_NEWS: news?.status !== "LIVE" || Number(news?.matchedCount) < 1
+      ? "No fresh matched NIFTY 50 corporate disclosures"
+      : "No classifiable positive or negative disclosure vote"
+  };
+  const sourceAudit = Object.keys(OUTLOOK_WEIGHTS).map(key => {
+    const factor = factors.find(x => x.key === key);
+    return {
+      key,
+      weight: OUTLOOK_WEIGHTS[key],
+      active: Boolean(factor),
+      status: factor ? "VERIFIED" : "WAIT",
+      bias: factor?.bias || "WAIT",
+      reason: factor?.reason || sourceReasons[key] || "No verified source vote"
+    };
+  });
   return {
     status,
     direction,
@@ -593,6 +624,7 @@ export function buildUnifiedOutlook({
     coreAligned: Boolean(coreAligned),
     directionReason,
     directionalAgreementPct,
+    sourceAudit,
     bullishPct,
     bearishPct,
     mixedPct,

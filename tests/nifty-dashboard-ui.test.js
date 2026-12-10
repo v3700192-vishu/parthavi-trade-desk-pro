@@ -64,3 +64,11 @@ test("the source audit is secondary and does not render a second final direction
   assert.doesNotMatch(html, /id="outlookDirection"/);
   assert.match(html, /68% weighted-agreement gate/);
 });
+
+test("source audit displays all seven source groups, including unavailable inputs", () => {
+  assert.match(html, /7 VERIFIED SOURCE GROUPS/);
+  assert.match(html, /NSE DISCLOSURES/);
+  assert.match(html, /NIFTY FUTURES ORDER BOOK/);
+  assert.ok(html.includes("NO VERIFIED VOTE"));
+  assert.ok(html.includes("sourceAudit"));
+});

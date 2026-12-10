@@ -587,7 +587,7 @@ function showLastRefresh(){
 function renderUnifiedOutlook(u){
  const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
  const pct=value=>Number.isFinite(Number(value))?Number(value).toFixed(1)+"%":"0.0%";
- const factors=Array.isArray(u?.factors)?u.factors:[];
+ const rows=Array.isArray(u?.sourceAudit)?u.sourceAudit:(Array.isArray(u?.factors)?u.factors:[]);
  const ready=u?.status==="READY"&&["BULLISH","BEARISH"].includes(u.direction)
   &&Number.isFinite(Number(u.directionalAgreementPct));
  show("outlookTag",ready?"CONSENSUS READY":("WAIT · "+String(u?.status||"DATA UNAVAILABLE").replaceAll("_"," ")));
@@ -615,94 +615,16 @@ function renderUnifiedOutlook(u){
  const box=$("outlookFactors");
  if(box){
   box.replaceChildren();
-  for(const factor of factors){
+  for(const source of rows){
    const item=document.createElement("div");item.className="outlook-factor";
-   const title=document.createElement("span");title.textContent=labels[factor.key]||factor.key;
-   const vote=document.createElement("b");vote.textContent=factor.bias+" · WEIGHT "+factor.weight;
-   const detail=document.createElement("small");detail.textContent=factor.reason||"Verified source vote";
+   const title=document.createElement("span");title.textContent=labels[source.key]||source.key;
+   const vote=document.createElement("b");
+   vote.textContent=source.active?source.bias+" · WEIGHT "+source.weight:"WAIT · NO VERIFIED VOTE · WEIGHT "+source.weight;
+   const detail=document.createElement("small");detail.textContent=source.reason||"No verified source vote";
    item.append(title,vote,detail);box.appendChild(item);
-  }
-  if(!factors.length){
-   const item=document.createElement("div");item.className="outlook-factor";
-   const title=document.createElement("span");title.textContent="NO VERIFIED SOURCE VOTES";
-   const detail=document.createElement("small");detail.textContent="Connect FYERS and wait for fresh in-session data.";
-   item.append(title,detail);box.appendChild(item);
   }
  }
  show("outlookDisclaimer",u?.disclaimer||"Directional agreement is a weighted share of verified sources, not probability.");
-}
-function renderOptionChain(o){
- const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
- const num=(v,d=0)=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("en-IN",{maximumFractionDigits:d,minimumFractionDigits:d});
- const signed=v=>v===null||v===undefined?"—":(Number(v)>0?"+":"")+num(v);
- const pcr=v=>v===null||v===undefined?"—":Number(v).toFixed(3);
- const decision=(dir,detail)=>{const n=$("pcrSignal");if(n){n.textContent=dir;n.className=dir==="BULLISH"?"bull":dir==="BEARISH"?"bear":"mix";}show("pcrSignalDetail",detail);};
- if(!o||o.status!=="LIVE"){
-  show("pcrStatus",o?.status==="STALE"?"STALE OPTION CHAIN":"OPTION CHAIN UNAVAILABLE");
-  decision("WAIT",o?.status==="STALE"?"Option-chain snapshot is stale. PCR and OI direction are blocked until a fresh FYERS snapshot arrives.":"No verified FYERS option-chain data. No PCR value or directional inference is shown.");
-  ["pcrGlobal","pcrNear","pcr15mChange","pcrCallOi","pcrPutOi","pcrAtmMaxPain","pcrSpotExpiry","pcrCallDaily","pcrPutDaily","pcr15mAge","pcrOi15m","pcrPremium15m","pcrWalls","pcrGreeks","pcrTopCalls","pcrTopPuts"].forEach(id=>show(id,"—"));
-  const body=$("pcrStrikeRows");if(body){body.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.className="pcr-empty";td.textContent="No current option-chain snapshot.";tr.appendChild(td);body.appendChild(tr);}return;
- }
- show("pcrStatus",o.marketSessionLikely?"LIVE · "+num(o.snapshotAgeSec,0)+"s OLD":"MARKET CLOSED · SNAPSHOT");
- decision(!o.marketSessionLikely?"WAIT":o.bias==="BULLISH"||o.bias==="BEARISH"?o.bias:o.bias==="MIXED"?"MIXED":"WAIT",o.context+" · Supporting option-chain confirmation only; core 30M/15M/5M rule is unchanged.");
- show("pcrGlobal",pcr(o.globalPcr));show("pcrGlobalHint",Number(o.globalPcr)>=1.15?"Put OI dominates · bullish context":Number(o.globalPcr)<=0.85?"Call OI dominates · bearish context":"Balanced / neutral PCR zone");
- show("pcrNear",pcr(o.nearAtmPcr));
- const oi=o.oi15m||{};
- show("pcr15mChange",oi.status==="READY"&&oi.pcrChange!==null?signed(oi.pcrChange):"WARMING");
- show("pcr15mAge",oi.status==="READY"?"Baseline "+num(oi.sampleAgeMinutes,1)+" min ago · "+num(oi.matchedContracts)+" matched contracts":"Waiting for a valid 12–15 minute baseline");
- show("pcrCallOi",num(o.globalCallOi));show("pcrPutOi",num(o.globalPutOi));
- show("pcrCallDaily","Near-ATM daily ΔOI "+signed(o.nearAtmCallOiChangeDaily));show("pcrPutDaily","Near-ATM daily ΔOI "+signed(o.nearAtmPutOiChangeDaily));
- show("pcrAtmMaxPain",num(o.atmStrike)+" / "+num(o.maxPain));show("pcrSpotExpiry","Spot "+num(o.spotPrice,2)+" · expiry "+(o.expiry||"—"));
- show("pcrOi15m",oi.status==="READY"?"CE OI Δ "+signed(oi.callChange)+" · PE OI Δ "+signed(oi.putChange)+" · PCR "+pcr(oi.pcrStart)+" → "+pcr(oi.pcrNow):"15M OI status: "+(oi.status||"WARMING"));
- show("pcrPremium15m","CE premium "+signed(oi.callPremiumChangePct)+"% ("+(oi.callPriceContext||"—")+") · PE premium "+signed(oi.putPremiumChangePct)+"% ("+(oi.putPriceContext||"—")+")");
- show("pcrWalls","Call wall "+num(o.callWall?.strike)+" · Put wall "+num(o.putWall?.strike)+" · max pain "+num(o.maxPain));
- const greek=leg=>leg?("Δ "+num(leg.delta,3)+" · Γ "+num(leg.gamma,4)+" · Θ "+num(leg.theta,2)+" · Vega "+num(leg.vega,2)+" · IV "+num(leg.iv,2)+"%"):"—";
- show("pcrGreeks","CE "+greek(o.atmCall)+" · PE "+greek(o.atmPut));
- const top=rows=>Array.isArray(rows)&&rows.length?rows.slice(0,5).map(x=>num(x.strike)+" ("+num(x.oi)+" OI)").join(" · "):"—";
- show("pcrTopCalls",top(o.topCallOiStrikes));show("pcrTopPuts",top(o.topPutOiStrikes));
- const body=$("pcrStrikeRows");
- if(body){body.replaceChildren();const rows=Array.isArray(o.strikeRows)?o.strikeRows:[];
-  if(!rows.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.className="pcr-empty";td.textContent="No near-ATM strikes returned by provider.";tr.appendChild(td);body.appendChild(tr);}
-  for(const row of rows){const tr=document.createElement("tr"),values=[num(row.strike),num(row.CE?.oi),signed(row.CE?.oiChange),num(row.CE?.iv,2),num(row.PE?.oi),signed(row.PE?.oiChange),num(row.PE?.iv,2)];for(const value of values){const td=document.createElement("td");td.textContent=value;tr.appendChild(td);}body.appendChild(tr);}
- }
- show("pcrDisclaimer","Snapshot "+(o.sampledAt?formatTime(o.sampledAt):"time unavailable")+" · OI change alone cannot identify buyer vs writer. Premium/OI context is descriptive, not proof. PCR is not win probability or historical accuracy.");
-}
-function renderOrderBook(o){
- const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
- const n=(value,digits=0)=>value===null||value===undefined||!Number.isFinite(Number(value))?"—":Number(value).toLocaleString("en-IN",{maximumFractionDigits:digits,minimumFractionDigits:digits});
- const pct=value=>value===null||value===undefined?"—":(Number(value)>0?"+":"")+Number(value).toFixed(1)+"%";
- const signal=(dir,detail)=>{const node=$("depthSignal");if(node){node.textContent=dir;node.className=dir==="BULLISH"?"bull":dir==="BEARISH"?"bear":"mix";}show("depthSignalDetail",detail);};
- if(!o||o.status==="UNAVAILABLE"){
-  show("depthStatus","DEPTH UNAVAILABLE");
-  signal("WAIT",o?.context||"FYERS futures market depth is not available. No order-book vote is used.");
-  ["depthBidQty","depthAskQty","depthTopBidQty","depthTopAskQty","depthImbalance","depthTop5Imbalance","depthBestPrices","depthSpread","depthLtp","depthVolume","depthSymbol","depthExpiry"].forEach(id=>show(id,"—"));
-  const body=$("depthRows");if(body){body.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=6;td.className="pcr-empty";td.textContent="No verified futures order-book data.";tr.appendChild(td);body.appendChild(tr);}
-  show("depthDisclaimer",o?.error||"Check FYERS Market Data permission and the current futures contract feed. The NIFTY spot index itself has no tradable order book.");
-  return;
- }
- if(o.status==="MARKET_CLOSED"){
-  show("depthStatus","MARKET CLOSED");
-  signal("WAIT",o.context||"NSE regular market is closed. No stale order-book direction is used.");
-  show("depthDisclaimer","The order book is disabled outside the regular NSE session. No previous-session snapshot is treated as live.");
-  return;
- }
- if(o.status!=="LIVE"){
-  show("depthStatus","STALE DEPTH");
-  signal("WAIT",o.context||"The depth snapshot is stale. No directional order-book vote is used.");
- }else{
-  show("depthStatus","LIVE · "+n(o.snapshotAgeSec,0)+"s OLD");
-  signal(o.bias==="BULLISH"||o.bias==="BEARISH"?o.bias:"MIXED",o.context+" · Supporting NIFTY futures liquidity read only.");
- }
- show("depthBidQty",n(o.totalBidQty));show("depthAskQty",n(o.totalAskQty));
- show("depthTopBidQty","Top-five bid qty "+n(o.top5BidQty));show("depthTopAskQty","Top-five ask qty "+n(o.top5AskQty));
- show("depthImbalance",pct(o.imbalancePct));show("depthTop5Imbalance","Top-five imbalance "+pct(o.top5ImbalancePct));
- show("depthBestPrices",n(o.bestBid,2)+" / "+n(o.bestAsk,2));
- show("depthSpread",n(o.spreadPoints,2)+" points · "+n(o.spreadBps,2)+" bps");
- show("depthLtp",n(o.ltp,2));show("depthVolume","Volume "+n(o.volume));
- show("depthSymbol",o.symbol||"—");show("depthExpiry",o.expiry?new Date(Number(o.expiry)*1000).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"}):"Expiry —");
- const body=$("depthRows");
- if(body){body.replaceChildren();for(let i=0;i<5;i++){const bid=o.bids?.[i],ask=o.asks?.[i],tr=document.createElement("tr");const values=[n(bid?.orders),n(bid?.quantity),n(bid?.price,2),n(ask?.price,2),n(ask?.quantity),n(ask?.orders)];for(const value of values){const td=document.createElement("td");td.textContent=value;tr.appendChild(td);}body.appendChild(tr);}}
- show("depthDisclaimer","Snapshot "+(o.sampledAt?formatTime(o.sampledAt):"time unavailable")+" · Five displayed depth levels only. Visible liquidity can be cancelled or replenished; this is not proof of buyer/seller intent. No calibrated win probability is inferred.");
 }
 function renderMarketImpact(m){
  const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
