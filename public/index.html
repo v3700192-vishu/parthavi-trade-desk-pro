@@ -640,16 +640,15 @@ function renderOptionChain(o){
   show("pcrDisclaimer","No verified option-chain snapshot. No PCR value or directional inference is shown.");
   return;
  }
+ const pcrLiveTag=o.marketSessionLikely?"LIVE · "+num(o.snapshotAgeSec,0)+"s OLD":"MARKET CLOSED · SNAPSHOT";
+ const guardedPcrDirection=!o.marketSessionLikely?"WAIT":(o.bias==="BULLISH"||o.bias==="BEARISH"?o.bias:o.bias==="MIXED"?"MIXED":"WAIT");
+ show("pcrStatus",!o.marketSessionLikely?pcrLiveTag:o.status==="LIVE"?pcrLiveTag:"STALE OPTION CHAIN");
  if(!o.marketSessionLikely){
-  show("pcrStatus","MARKET CLOSED · SNAPSHOT");
-  decision("WAIT",o.context||"NSE session is closed; previous option-chain values are context only and cannot vote.");
+  decision(guardedPcrDirection,o.context||"NSE session is closed; previous option-chain values are context only and cannot vote.");
  }else if(o.status!=="LIVE"){
-  show("pcrStatus","STALE OPTION CHAIN");
   decision("WAIT",o.context||"Option-chain snapshot is stale. Wait for a fresh FYERS snapshot.");
  }else{
-  show("pcrStatus","LIVE · "+num(o.snapshotAgeSec,0)+"s OLD");
-  decision(o.bias==="BULLISH"||o.bias==="BEARISH"?o.bias:o.bias==="MIXED"?"MIXED":"WAIT",
-   (o.context||"15-minute option OI context")+". Supporting confirmation only; core 30M/15M/5M rule remains unchanged.");
+  decision(guardedPcrDirection,(o.context||"15-minute option OI context")+". Supporting confirmation only; core 30M/15M/5M rule remains unchanged.");
  }
  show("pcrGlobal",pcr(o.globalPcr));
  show("pcrGlobalHint",Number(o.globalPcr)>=1.15?"Put OI dominates · bullish context":Number(o.globalPcr)<=0.85?"Call OI dominates · bearish context":"Balanced / neutral PCR zone");
