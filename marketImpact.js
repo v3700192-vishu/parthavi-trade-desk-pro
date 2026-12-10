@@ -250,110 +250,87 @@ export function detectNiftyChartPatterns(candles) {
   };
 }
 
-export function summarizeNiftyOptionChain(response, now = Date.now(), history = [], underlyingPrice = null) {
-  const data = response?.data || response;
-  const chain = Array.isArray(data?.optionsChain) ? data.optionsChain : [];
-  const globalCallOi = finite(data?.callOi), globalPutOi = finite(data?.putOi);
-  if (response?.ok === false || !chain.length || globalCallOi === null || globalPutOi === null || globalCallOi <= 0 || globalPutOi < 0) {
-    return { status: "UNAVAILABLE", source: "FYERS_OPTION_CHAIN", bias: "INSUFFICIENT" };
+export function summarizeNiftyOptionChain(response, now = Date.now(), history = [], underlyingPrice = null, snapshotAt = now) {
+  const data=response?.data||response, chain=Array.isArray(data?.optionsChain)?data.optionsChain:[];
+  const globalCallOi=finite(data?.callOi),globalPutOi=finite(data?.putOi);
+  const fetchedMs=typeof snapshotAt==="number"?snapshotAt:Date.parse(snapshotAt);
+  const snapshotAgeSec=Number.isFinite(fetchedMs)?round((now-fetchedMs)/1000,1):null;
+  const fresh=snapshotAgeSec!==null&&snapshotAgeSec>=-5&&snapshotAgeSec<=120;
+  if(response?.ok===false||!chain.length||globalCallOi===null||globalPutOi===null||globalCallOi<=0||globalPutOi<0)
+    return {status:"UNAVAILABLE",source:"FYERS_OPTION_CHAIN",bias:"INSUFFICIENT",snapshotAgeSec};
+  const calls=chain.filter(x=>String(x.option_type||"").toUpperCase()==="CE");
+  const puts=chain.filter(x=>String(x.option_type||"").toUpperCase()==="PE");
+  const underlying=chain.find(x=>!x.option_type||Number(x.strike_price)===-1);
+  const spot=finite(underlyingPrice)??finite(underlying?.fp);
+  const strikes=[...new Set(chain.filter(x=>["CE","PE"].includes(String(x.option_type||"").toUpperCase())).map(x=>finite(x.strike_price)).filter(x=>x!==null))].sort((a,b)=>a-b);
+  const atmStrike=spot===null||!strikes.length?null:strikes.reduce((best,strike)=>Math.abs(strike-spot)<Math.abs(best-spot)?strike:best,strikes[0]);
+  const atmIndex=atmStrike===null?-1:strikes.indexOf(atmStrike);
+  const nearStrikes=atmIndex<0?new Set(strikes):new Set(strikes.slice(Math.max(0,atmIndex-5),atmIndex+6));
+  const nearCalls=calls.filter(x=>nearStrikes.has(finite(x.strike_price))),nearPuts=puts.filter(x=>nearStrikes.has(finite(x.strike_price)));
+  const sumField=(rows,key)=>rows.reduce((sum,item)=>sum+(finite(item[key])??0),0);
+  const nearCallOi=sumField(nearCalls,"oi"),nearPutOi=sumField(nearPuts,"oi");
+  const nearAtmCallOiChangeDaily=sumField(nearCalls,"oich"),nearAtmPutOiChangeDaily=sumField(nearPuts,"oich");
+  const nearPcr=nearCallOi>0?nearPutOi/nearCallOi:null;
+  const legSummary=item=>({oi:finite(item?.oi),oiChange:finite(item?.oich),volume:finite(item?.volume),ltp:finite(item?.ltp),iv:finite(item?.greeks?.iv??item?.iv),delta:finite(item?.greeks?.delta),gamma:finite(item?.greeks?.gamma),theta:finite(item?.greeks?.theta),vega:finite(item?.greeks?.vega)});
+  const strikeMap=new Map();
+  for(const item of [...calls,...puts]){
+    const strike=finite(item.strike_price);if(strike===null)continue;
+    if(!strikeMap.has(strike))strikeMap.set(strike,{strike,CE:null,PE:null});
+    const type=String(item.option_type||"").toUpperCase();if(type==="CE"||type==="PE")strikeMap.get(strike)[type]=legSummary(item);
   }
-
-  const calls = chain.filter(x => String(x.option_type || "").toUpperCase() === "CE");
-  const puts = chain.filter(x => String(x.option_type || "").toUpperCase() === "PE");
-  const underlying = chain.find(x => !x.option_type || Number(x.strike_price) === -1);
-  const spot = finite(underlyingPrice) ?? finite(underlying?.fp);
-  const strikes = [...new Set(chain
-    .filter(x => ["CE", "PE"].includes(String(x.option_type || "").toUpperCase()))
-    .map(x => finite(x.strike_price))
-    .filter(x => x !== null))].sort((a,b)=>a-b);
-  const atmStrike = spot === null || !strikes.length ? null
-    : strikes.reduce((best, strike) => Math.abs(strike - spot) < Math.abs(best - spot) ? strike : best, strikes[0]);
-  const atmIndex = atmStrike === null ? -1 : strikes.indexOf(atmStrike);
-  const nearStrikes = atmIndex < 0 ? new Set(strikes) : new Set(strikes.slice(Math.max(0, atmIndex - 5), atmIndex + 6));
-  const nearCalls = calls.filter(x => nearStrikes.has(finite(x.strike_price)));
-  const nearPuts = puts.filter(x => nearStrikes.has(finite(x.strike_price)));
-  const sumField = (rows, key) => rows.reduce((sum, item) => sum + (finite(item[key]) ?? 0), 0);
-  const nearCallOi = sumField(nearCalls, "oi"), nearPutOi = sumField(nearPuts, "oi");
-  const nearCallOiChangeDaily = sumField(nearCalls, "oich"), nearPutOiChangeDaily = sumField(nearPuts, "oich");
-  const nearPcr = nearCallOi > 0 ? nearPutOi / nearCallOi : null;
-
-  const currentByKey = new Map();
-  for (const item of [...nearCalls, ...nearPuts]) {
-    const type = String(item.option_type || "").toUpperCase();
-    const strike = finite(item.strike_price);
-    const oi = finite(item.oi);
-    if (["CE", "PE"].includes(type) && strike !== null && oi !== null) currentByKey.set(type + ":" + strike, oi);
+  const strikeRows=[...strikeMap.values()].sort((a,b)=>a.strike-b.strike).filter(x=>nearStrikes.has(x.strike));
+  const currentByKey=new Map();
+  for(const item of [...nearCalls,...nearPuts]){
+    const type=String(item.option_type||"").toUpperCase(),strike=finite(item.strike_price),oi=finite(item.oi);
+    if(["CE","PE"].includes(type)&&strike!==null&&oi!==null)currentByKey.set(type+":"+strike,{oi,ltp:finite(item.ltp)});
   }
-
-  const targetTime = now - 15 * 60 * 1000;
-  const baseline = (Array.isArray(history) ? history : [])
-    .filter(x => Number(x?.at) <= targetTime && Number(x?.at) >= targetTime - 3 * 60 * 1000)
-    .sort((a,b)=>Number(b.at)-Number(a.at))[0] || null;
-  let oi15m = { status: "WARMING", sampleAgeMinutes: null, callChange: null, putChange: null };
-  if (baseline && Array.isArray(baseline.rows)) {
-    const previous = new Map(baseline.rows.map(x => [String(x.type) + ":" + String(x.strike), finite(x.oi)]));
-    let callChange = 0, putChange = 0, matched = 0;
-    for (const [key, oi] of currentByKey) {
-      if (!previous.has(key) || previous.get(key) === null) continue;
-      const delta = oi - previous.get(key);
-      if (key.startsWith("CE:")) callChange += delta;
-      else putChange += delta;
+  const targetTime=now-15*60*1000;
+  const baseline=(Array.isArray(history)?history:[]).filter(x=>Number(x?.at)<=targetTime&&Number(x?.at)>=targetTime-3*60*1000).sort((a,b)=>Number(b.at)-Number(a.at))[0]||null;
+  let oi15m={status:"WARMING",sampleAgeMinutes:null,matchedContracts:0,callChange:null,putChange:null,pcrStart:null,pcrNow:round(nearPcr,3),pcrChange:null,callPremiumChangePct:null,putPremiumChangePct:null,callPriceContext:"WAITING",putPriceContext:"WAITING"};
+  if(baseline&&Array.isArray(baseline.rows)){
+    const previous=new Map(baseline.rows.map(x=>[String(x.type)+":"+String(x.strike),{oi:finite(x.oi),ltp:finite(x.ltp)}]));
+    let callChange=0,putChange=0,previousCallOi=0,previousPutOi=0,matched=0;
+    const priceRows={CE:[],PE:[]};
+    for(const [key,current] of currentByKey){
+      const old=previous.get(key);if(!old||old.oi===null)continue;
+      const delta=current.oi-old.oi;
+      if(key.startsWith("CE:")){callChange+=delta;previousCallOi+=old.oi;priceRows.CE.push({oldOi:old.oi,oldLtp:old.ltp,newLtp:current.ltp});}
+      else{putChange+=delta;previousPutOi+=old.oi;priceRows.PE.push({oldOi:old.oi,oldLtp:old.ltp,newLtp:current.ltp});}
       matched++;
     }
-    if (matched >= 8) {
-      oi15m = {
-        status: "READY",
-        sampleAgeMinutes: round((now - Number(baseline.at)) / 60000, 1),
-        matchedContracts: matched,
-        callChange,
-        putChange
-      };
-    } else {
-      oi15m = { ...oi15m, status: "INSUFFICIENT_OVERLAP", matchedContracts: matched };
-    }
+    const premiumMove=rows=>{
+      const valid=rows.filter(x=>x.oldLtp!==null&&x.newLtp!==null&&x.oldLtp>0&&x.newLtp>0);
+      const weight=valid.reduce((sum,x)=>sum+(x.oldOi>0?x.oldOi:1),0);
+      return weight?round(valid.reduce((sum,x)=>sum+((x.newLtp-x.oldLtp)/x.oldLtp*100)*(x.oldOi>0?x.oldOi:1),0)/weight,2):null;
+    };
+    const callPremiumChangePct=premiumMove(priceRows.CE),putPremiumChangePct=premiumMove(priceRows.PE);
+    const context=(delta,premium)=>premium===null?"PRICE DATA MISSING":delta>0&&premium>0.25?"OI UP · PREMIUM UP":delta>0&&premium< -0.25?"OI UP · PREMIUM DOWN":delta<0&&premium>0.25?"OI DOWN · PREMIUM UP":delta<0&&premium< -0.25?"OI DOWN · PREMIUM DOWN":"OI / PREMIUM FLAT";
+    if(matched>=8){
+      const pcrStart=previousCallOi>0?previousPutOi/previousCallOi:null;
+      oi15m={status:"READY",sampleAgeMinutes:round((now-Number(baseline.at))/60000,1),matchedContracts:matched,callChange:round(callChange,0),putChange:round(putChange,0),pcrStart:round(pcrStart,3),pcrNow:round(nearPcr,3),pcrChange:pcrStart===null||nearPcr===null?null:round(nearPcr-pcrStart,3),callPremiumChangePct,putPremiumChangePct,callPriceContext:context(callChange,callPremiumChangePct),putPriceContext:context(putChange,putPremiumChangePct)};
+    }else oi15m={...oi15m,status:"INSUFFICIENT_OVERLAP",matchedContracts:matched};
   }
-
-  const atmCall = atmStrike === null ? null : calls.find(x => Number(x.strike_price) === atmStrike);
-  const atmPut = atmStrike === null ? null : puts.find(x => Number(x.strike_price) === atmStrike);
-  const callWall = calls.filter(x => finite(x.oi) !== null).sort((a,b)=>Number(b.oi)-Number(a.oi))[0] || null;
-  const putWall = puts.filter(x => finite(x.oi) !== null).sort((a,b)=>Number(b.oi)-Number(a.oi))[0] || null;
-  let bias = "WARMING";
-  let context = "Waiting for a full 15-minute option OI comparison";
-  if (oi15m.status === "READY" && nearPcr !== null) {
-    if (nearPcr >= 1.15 && oi15m.putChange > 0 && oi15m.putChange > oi15m.callChange) {
-      bias = "BULLISH"; context = "Near-ATM put OI added faster than call OI over 15 minutes";
-    } else if (nearPcr <= 0.85 && oi15m.callChange > 0 && oi15m.callChange > oi15m.putChange) {
-      bias = "BEARISH"; context = "Near-ATM call OI added faster than put OI over 15 minutes";
-    } else {
-      bias = "MIXED"; context = "Near-ATM PCR and 15-minute OI changes do not confirm one direction";
-    }
+  const atmCall=atmStrike===null?null:calls.find(x=>Number(x.strike_price)===atmStrike);
+  const atmPut=atmStrike===null?null:puts.find(x=>Number(x.strike_price)===atmStrike);
+  const callWall=calls.filter(x=>finite(x.oi)!==null).sort((a,b)=>Number(b.oi)-Number(a.oi))[0]||null;
+  const putWall=puts.filter(x=>finite(x.oi)!==null).sort((a,b)=>Number(b.oi)-Number(a.oi))[0]||null;
+  const topRows=rows=>rows.filter(x=>finite(x.oi)!==null).sort((a,b)=>Number(b.oi)-Number(a.oi)).slice(0,5).map(x=>({strike:finite(x.strike_price),oi:finite(x.oi),oiChange:finite(x.oich),volume:finite(x.volume)}));
+  let maxPain=null,minPayout=Infinity;
+  for(const candidate of strikes){
+    let payout=0;
+    for(const item of calls)payout+=Math.max(0,candidate-Number(item.strike_price))*(finite(item.oi)??0);
+    for(const item of puts)payout+=Math.max(0,Number(item.strike_price)-candidate)*(finite(item.oi)??0);
+    if(payout<minPayout){minPayout=payout;maxPain=candidate;}
   }
-
-  return {
-    status: "LIVE",
-    source: "FYERS_OPTION_CHAIN",
-    sampledAt: new Date(now).toISOString(),
-    expiry: data?.expiryData?.[0]?.date || null,
-    strikeCount: strikes.length,
-    globalCallOi,
-    globalPutOi,
-    globalPcr: round(globalPutOi / globalCallOi, 3),
-    nearAtmCallOi: nearCallOi,
-    nearAtmPutOi: nearPutOi,
-    nearAtmPcr: round(nearPcr, 3),
-    nearAtmCallOiChangeDaily: nearCallOiChangeDaily,
-    nearAtmPutOiChangeDaily: nearPutOiChangeDaily,
-    oi15m,
-    atmStrike,
-    atmCallGreeks: atmCall?.greeks || null,
-    atmPutGreeks: atmPut?.greeks || null,
-    callWall: callWall ? { strike: Number(callWall.strike_price), oi: finite(callWall.oi) } : null,
-    putWall: putWall ? { strike: Number(putWall.strike_price), oi: finite(putWall.oi) } : null,
-    bias,
-    context
-  };
+  let bias="WARMING",contextText="Waiting for a full 15-minute option OI comparison";
+  if(!fresh){bias="INSUFFICIENT";contextText="Option-chain snapshot is stale; no PCR direction vote is allowed";}
+  else if(oi15m.status==="READY"&&nearPcr!==null){
+    if(nearPcr>=1.15&&oi15m.putChange>0&&oi15m.putChange>oi15m.callChange){bias="BULLISH";contextText="Near-ATM PCR is elevated and put-side OI expanded faster over 15 minutes";}
+    else if(nearPcr<=0.85&&oi15m.callChange>0&&oi15m.callChange>oi15m.putChange){bias="BEARISH";contextText="Near-ATM PCR is low and call-side OI expanded faster over 15 minutes";}
+    else{bias="MIXED";contextText="Near-ATM PCR and 15-minute OI changes do not confirm one direction";}
+  }
+  return {status:fresh?"LIVE":"STALE",source:"FYERS_OPTION_CHAIN",sampledAt:Number.isFinite(fetchedMs)?new Date(fetchedMs).toISOString():new Date(now).toISOString(),snapshotAgeSec,spotPrice:spot,expiry:data?.expiryData?.[0]?.date||null,strikeCount:strikes.length,globalCallOi,globalPutOi,globalPcr:round(globalPutOi/globalCallOi,3),nearAtmCallOi:nearCallOi,nearAtmPutOi:nearPutOi,nearAtmPcr:round(nearPcr,3),nearAtmCallOiChangeDaily,nearAtmPutOiChangeDaily,oi15m,atmStrike,atmCallGreeks:atmCall?.greeks||null,atmPutGreeks:atmPut?.greeks||null,atmCall:atmCall?legSummary(atmCall):null,atmPut:atmPut?legSummary(atmPut):null,callWall:callWall?{strike:Number(callWall.strike_price),oi:finite(callWall.oi)}:null,putWall:putWall?{strike:Number(putWall.strike_price),oi:finite(putWall.oi)}:null,topCallOiStrikes:topRows(calls),topPutOiStrikes:topRows(puts),maxPain,maxPainPayout:Number.isFinite(minPayout)?round(minPayout,0):null,strikeRows,bias:fresh?bias:"INSUFFICIENT",context:contextText};
 }
-
 function xmlDecode(value) {
   return String(value || "")
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
@@ -538,6 +515,7 @@ export function buildMarketImpact({
   sectorIndexRows = null,
   optionChainResponse = null,
   optionOiHistory = [],
+  optionChainSnapshotFetchedAt = null,
   underlyingPrice = null,
   newsXml = null,
   candles = [],
@@ -552,7 +530,7 @@ export function buildMarketImpact({
   const componentSnapshotAt = componentSnapshotFetchedAt ?? now;
   const constituents = summarizeNifty50Constituents(componentRows, now, componentSnapshotAt);
   const sectorIndices = summarizeNiftySectorIndices(sectorIndexRows, now, componentSnapshotAt);
-  const options = summarizeNiftyOptionChain(optionChainResponse, now, optionOiHistory, underlyingPrice);
+  const options = summarizeNiftyOptionChain(optionChainResponse, now, optionOiHistory, underlyingPrice, optionChainSnapshotFetchedAt ?? now);
   const news = parseNseCorporateNews(newsXml, now);
   const patternByTimeframe = {
     "5M": detectNiftyChartPatterns(candles),

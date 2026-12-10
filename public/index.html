@@ -144,6 +144,14 @@ body{padding:0!important;color:#fff8f4!important;background:radial-gradient(2px 
 .impact-disclaimer{margin:11px 0 0;color:#c0adb4;font-size:8px;line-height:1.65;text-align:center}
 @media(max-width:600px){.impact-panel{padding:15px}.impact-head h2{font-size:18px}.impact-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.impact-cell{padding:10px 8px}.impact-cell strong{font-size:14px}.impact-lists{gap:7px}.impact-list{padding:9px}.impact-head{gap:7px}.impact-bias{font-size:7px;padding:7px}}
 
+
+.pcr-panel{margin:18px 0 20px;padding:20px;border:1px solid rgba(255,213,46,.42);border-radius:20px;background:radial-gradient(ellipse at 90% 0%,rgba(255,213,46,.10),transparent 48%),linear-gradient(145deg,rgba(43,12,22,.98),rgba(14,6,11,.99));box-shadow:0 12px 32px rgba(0,0,0,.27)}
+.pcr-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:13px}.pcr-kicker{font-size:9px;font-weight:950;letter-spacing:.18em;color:#ffe36b}.pcr-head h2{margin:5px 0;color:#fff;font-size:21px}.pcr-head p{margin:4px 0 0;color:#c9b6bf;font-size:10px;line-height:1.5}.pcr-status{flex:0 0 auto;border:1px solid rgba(255,213,46,.34);border-radius:99px;padding:8px 10px;color:#ffe9a2;background:#26101a;font-size:8px;font-weight:950;letter-spacing:.08em}
+.pcr-decision{padding:13px;border:1px solid rgba(255,213,46,.19);border-radius:13px;background:rgba(5,3,7,.32)}.pcr-decision strong{display:block;color:#ffe36b;font-size:clamp(22px,5vw,31px);font-weight:1000}.pcr-decision strong.bull{color:#55d6a0}.pcr-decision strong.bear{color:#ff7884}.pcr-decision strong.mix{color:#ffe36b}.pcr-decision small{display:block;margin-top:4px;color:#cdbbc2;font-size:9px;line-height:1.5}
+.pcr-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}.pcr-metric{min-width:0;padding:11px;border:1px solid rgba(255,213,46,.14);border-radius:11px;background:rgba(5,3,7,.25)}.pcr-metric span{display:block;color:#cdbbc2;font-size:8px;font-weight:950;letter-spacing:.08em}.pcr-metric b{display:block;margin-top:6px;color:#fff0a1;font-size:clamp(13px,2.2vw,18px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.pcr-metric small{display:block;margin-top:4px;color:#bfaeb5;font-size:8px;line-height:1.4}
+.pcr-details{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}.pcr-detail{min-width:0;padding:11px;border:1px solid rgba(255,213,46,.13);border-radius:11px;background:rgba(5,3,7,.24)}.pcr-detail h3{margin:0 0 7px;color:#ffe9a2;font-size:9px;letter-spacing:.09em}.pcr-detail p{margin:4px 0;color:#d9c8ce;font-size:9px;line-height:1.5;overflow-wrap:anywhere}.pcr-table-wrap{margin-top:10px;border:1px solid rgba(255,213,46,.15);border-radius:11px;overflow:hidden;background:rgba(5,3,7,.24)}.pcr-table-title{padding:10px 11px;color:#ffe9a2;font-size:9px;font-weight:950;letter-spacing:.1em;border-bottom:1px solid rgba(255,213,46,.12)}.pcr-table-scroll{overflow-x:auto}.pcr-table{width:100%;border-collapse:collapse;min-width:570px;font-variant-numeric:tabular-nums}.pcr-table th,.pcr-table td{padding:8px 7px;border-bottom:1px solid rgba(255,213,46,.09);text-align:right;font-size:8px;white-space:nowrap}.pcr-table th{color:#ffe9a2;font-weight:950;background:rgba(255,255,255,.025)}.pcr-table td{color:#e8dce1}.pcr-table th:first-child,.pcr-table td:first-child{text-align:left}.pcr-empty{padding:12px;color:#bfaeb5;font-size:9px}.pcr-foot{margin:10px 0 0;color:#c0adb4;font-size:8px;line-height:1.6;text-align:center}
+@media(max-width:600px){.pcr-panel{padding:15px}.pcr-head h2{font-size:18px}.pcr-head{gap:7px}.pcr-status{font-size:7px;padding:7px 8px}.pcr-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.pcr-metric{padding:9px 8px}.pcr-details{grid-template-columns:1fr}.pcr-decision{padding:11px}}
+
 </style>
 </head>
 <body>
@@ -429,6 +437,28 @@ AAZlTIhgAA==
  <div id="outlookFactors" class="outlook-factors"><div class="outlook-factor"><span>DATA STATUS</span><b>WAITING</b><small>Verified factors will appear here.</small></div></div>
  <p id="outlookDisclaimer" class="outlook-disclaimer">Percentages are weighted source agreement, not win probability or historical accuracy.</p>
 </section>
+<section class="pcr-panel" aria-labelledby="pcrTitle">
+ <div class="pcr-head"><div><div class="pcr-kicker">FYERS LIVE OPTION-CHAIN INTELLIGENCE</div><h2 id="pcrTitle">NIFTY PCR & OPTION CHAIN PREDICTION</h2><p>Global PCR · Near-ATM PCR · CE/PE OI · 15-minute change · max pain · support/resistance · ATM Greeks</p></div><span id="pcrStatus" class="pcr-status">WAITING FOR DATA</span></div>
+ <div class="pcr-decision"><strong id="pcrSignal" class="mix">WAIT</strong><small id="pcrSignalDetail">Connect FYERS to load the live NIFTY option chain. PCR direction is supporting context, not a standalone trade signal.</small></div>
+ <div class="pcr-metrics">
+  <div class="pcr-metric"><span>GLOBAL PCR · PUT OI / CALL OI</span><b id="pcrGlobal">—</b><small id="pcrGlobalHint">Full returned chain</small></div>
+  <div class="pcr-metric"><span>NEAR-ATM PCR</span><b id="pcrNear">—</b><small>ATM ± 5 strikes</small></div>
+  <div class="pcr-metric"><span>15M PCR CHANGE</span><b id="pcr15mChange">—</b><small id="pcr15mAge">Requires a matched 15-minute baseline</small></div>
+  <div class="pcr-metric"><span>GLOBAL CE OI</span><b id="pcrCallOi">—</b><small id="pcrCallDaily">Daily OI change —</small></div>
+  <div class="pcr-metric"><span>GLOBAL PE OI</span><b id="pcrPutOi">—</b><small id="pcrPutDaily">Daily OI change —</small></div>
+  <div class="pcr-metric"><span>ATM STRIKE / MAX PAIN</span><b id="pcrAtmMaxPain">—</b><small id="pcrSpotExpiry">Spot / expiry —</small></div>
+ </div>
+ <div class="pcr-details">
+  <div class="pcr-detail"><h3>15-MINUTE OI & PREMIUM CONTEXT</h3><p id="pcrOi15m">Waiting for a full 15-minute comparison.</p><p id="pcrPremium15m">Premium movement —</p></div>
+  <div class="pcr-detail"><h3>CALL / PUT WALLS · ATM GREEKS</h3><p id="pcrWalls">Call wall — · Put wall —</p><p id="pcrGreeks">ATM CE / PE Greeks —</p></div>
+  <div class="pcr-detail"><h3>TOP CALL OI STRIKES</h3><p id="pcrTopCalls">—</p></div>
+  <div class="pcr-detail"><h3>TOP PUT OI STRIKES</h3><p id="pcrTopPuts">—</p></div>
+ </div>
+ <div class="pcr-table-wrap"><div class="pcr-table-title">NEAR-ATM STRIKE-WISE CE / PE POSITIONING</div><div class="pcr-table-scroll">
+  <table class="pcr-table" aria-label="Near ATM NIFTY option chain"><thead><tr><th>STRIKE</th><th>CE OI</th><th>CE ΔOI</th><th>CE IV</th><th>PE OI</th><th>PE ΔOI</th><th>PE IV</th></tr></thead><tbody id="pcrStrikeRows"><tr><td colspan="7" class="pcr-empty">Option-chain data will appear after FYERS connects.</td></tr></tbody></table>
+ </div></div>
+ <p class="pcr-foot" id="pcrDisclaimer">OI increases do not prove writing or buying by themselves. Premium context is displayed separately. PCR is not win probability; missing or stale data must remain WAIT.</p>
+</section>
 <section class="impact-panel" aria-labelledby="impactTitle">
  <div class="impact-head">
   <div><div class="impact-kicker">MARKET IMPACT · SHADOW CONFIRMATION</div><h2 id="impactTitle">NIFTY Influencing Factors</h2><p>Constituent breadth · Option-chain positioning · Chart patterns · NSE corporate disclosures</p></div>
@@ -562,11 +592,48 @@ function renderUnifiedOutlook(u){
  }
  show("outlookDisclaimer",u?.disclaimer||"Percentages are weighted source agreement, not win probability or historical accuracy.");
 }
+function renderOptionChain(o){
+ const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
+ const num=(v,d=0)=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("en-IN",{maximumFractionDigits:d,minimumFractionDigits:d});
+ const signed=v=>v===null||v===undefined?"—":(Number(v)>0?"+":"")+num(v);
+ const pcr=v=>v===null||v===undefined?"—":Number(v).toFixed(3);
+ const decision=(dir,detail)=>{const n=$("pcrSignal");if(n){n.textContent=dir;n.className=dir==="BULLISH"?"bull":dir==="BEARISH"?"bear":"mix";}show("pcrSignalDetail",detail);};
+ if(!o||o.status!=="LIVE"){
+  show("pcrStatus",o?.status==="STALE"?"STALE OPTION CHAIN":"OPTION CHAIN UNAVAILABLE");
+  decision("WAIT",o?.status==="STALE"?"Option-chain snapshot is stale. PCR and OI direction are blocked until a fresh FYERS snapshot arrives.":"No verified FYERS option-chain data. No PCR value or directional inference is shown.");
+  ["pcrGlobal","pcrNear","pcr15mChange","pcrCallOi","pcrPutOi","pcrAtmMaxPain","pcrSpotExpiry","pcrCallDaily","pcrPutDaily","pcr15mAge","pcrOi15m","pcrPremium15m","pcrWalls","pcrGreeks","pcrTopCalls","pcrTopPuts"].forEach(id=>show(id,"—"));
+  const body=$("pcrStrikeRows");if(body){body.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.className="pcr-empty";td.textContent="No current option-chain snapshot.";tr.appendChild(td);body.appendChild(tr);}return;
+ }
+ show("pcrStatus","LIVE · "+num(o.snapshotAgeSec,0)+"s OLD");
+ decision(o.bias==="BULLISH"||o.bias==="BEARISH"?o.bias:o.bias==="MIXED"?"MIXED":"WAIT",o.context+" · Supporting option-chain confirmation only; core 30M/15M/5M rule is unchanged.");
+ show("pcrGlobal",pcr(o.globalPcr));show("pcrGlobalHint",Number(o.globalPcr)>=1.15?"Put OI dominates · bullish context":Number(o.globalPcr)<=0.85?"Call OI dominates · bearish context":"Balanced / neutral PCR zone");
+ show("pcrNear",pcr(o.nearAtmPcr));
+ const oi=o.oi15m||{};
+ show("pcr15mChange",oi.status==="READY"&&oi.pcrChange!==null?signed(oi.pcrChange):"WARMING");
+ show("pcr15mAge",oi.status==="READY"?"Baseline "+num(oi.sampleAgeMinutes,1)+" min ago · "+num(oi.matchedContracts)+" matched contracts":"Waiting for a valid 12–15 minute baseline");
+ show("pcrCallOi",num(o.globalCallOi));show("pcrPutOi",num(o.globalPutOi));
+ show("pcrCallDaily","Near-ATM daily ΔOI "+signed(o.nearAtmCallOiChangeDaily));show("pcrPutDaily","Near-ATM daily ΔOI "+signed(o.nearAtmPutOiChangeDaily));
+ show("pcrAtmMaxPain",num(o.atmStrike)+" / "+num(o.maxPain));show("pcrSpotExpiry","Spot "+num(o.spotPrice,2)+" · expiry "+(o.expiry||"—"));
+ show("pcrOi15m",oi.status==="READY"?"CE OI Δ "+signed(oi.callChange)+" · PE OI Δ "+signed(oi.putChange)+" · PCR "+pcr(oi.pcrStart)+" → "+pcr(oi.pcrNow):"15M OI status: "+(oi.status||"WARMING"));
+ show("pcrPremium15m","CE premium "+signed(oi.callPremiumChangePct)+"% ("+(oi.callPriceContext||"—")+") · PE premium "+signed(oi.putPremiumChangePct)+"% ("+(oi.putPriceContext||"—")+")");
+ show("pcrWalls","Call wall "+num(o.callWall?.strike)+" · Put wall "+num(o.putWall?.strike)+" · max pain "+num(o.maxPain));
+ const greek=leg=>leg?("Δ "+num(leg.delta,3)+" · Γ "+num(leg.gamma,4)+" · Θ "+num(leg.theta,2)+" · Vega "+num(leg.vega,2)+" · IV "+num(leg.iv,2)+"%"):"—";
+ show("pcrGreeks","CE "+greek(o.atmCall)+" · PE "+greek(o.atmPut));
+ const top=rows=>Array.isArray(rows)&&rows.length?rows.slice(0,5).map(x=>num(x.strike)+" ("+num(x.oi)+" OI)").join(" · "):"—";
+ show("pcrTopCalls",top(o.topCallOiStrikes));show("pcrTopPuts",top(o.topPutOiStrikes));
+ const body=$("pcrStrikeRows");
+ if(body){body.replaceChildren();const rows=Array.isArray(o.strikeRows)?o.strikeRows:[];
+  if(!rows.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.className="pcr-empty";td.textContent="No near-ATM strikes returned by provider.";tr.appendChild(td);body.appendChild(tr);}
+  for(const row of rows){const tr=document.createElement("tr"),values=[num(row.strike),num(row.CE?.oi),signed(row.CE?.oiChange),num(row.CE?.iv,2),num(row.PE?.oi),signed(row.PE?.oiChange),num(row.PE?.iv,2)];for(const value of values){const td=document.createElement("td");td.textContent=value;tr.appendChild(td);}body.appendChild(tr);}
+ }
+ show("pcrDisclaimer","Snapshot "+(o.sampledAt?formatTime(o.sampledAt):"time unavailable")+" · OI change alone cannot identify buyer vs writer. Premium/OI context is descriptive, not proof. PCR is not win probability or historical accuracy.");
+}
 function renderMarketImpact(m){
  const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
- if(!m){show("impactBias","UNAVAILABLE");show("impactAgreement","Market-impact response unavailable.");return;}
+ if(!m){show("impactBias","UNAVAILABLE");show("impactAgreement","Market-impact response unavailable.");renderOptionChain(null);return;}
  show("impactBias",m.bias||"INSUFFICIENT");
  const c=m.constituents||{},si=m.sectorIndices||{},o=m.options||{},p=m.patterns||{},n=m.news||{};
+ renderOptionChain(o);
  show("impactBreadth",c.status==="LIVE"||c.status==="PARTIAL"?(c.advancers+" UP · "+c.decliners+" DOWN"):"UNAVAILABLE");
  show("impactBreadthDetail",(c.freshCount??0)+"/"+(c.total??50)+" fresh · snapshot "+(c.snapshotAgeSec===null||c.snapshotAgeSec===undefined?"—":c.snapshotAgeSec+"s ago")+" · "+(c.unchanged??0)+" unchanged · breadth "+(c.breadthPct===null||c.breadthPct===undefined?"—":c.breadthPct+"%"));
  show("impactOption",o.status==="LIVE"?"ATM PCR "+(o.nearAtmPcr??"—"):"UNAVAILABLE");

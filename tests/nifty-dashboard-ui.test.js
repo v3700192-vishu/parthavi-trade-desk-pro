@@ -22,3 +22,13 @@ test("dashboard reports daily FYERS 2FA reconnect requirements after token expir
   assert.ok(html.includes('data.error==="FYERS_RECONNECT_REQUIRED"'));
   assert.ok(html.includes("FYERS daily 2FA login is required."));
 });
+
+
+test("dashboard includes a complete PCR and option-chain intelligence panel", () => {
+  assert.match(html, /NIFTY PCR & OPTION CHAIN PREDICTION/);
+  for (const id of ["pcrGlobal","pcrNear","pcr15mChange","pcrCallOi","pcrPutOi","pcrAtmMaxPain","pcrOi15m","pcrPremium15m","pcrWalls","pcrGreeks","pcrStrikeRows"]) {
+    assert.ok(html.includes('id="'+id+'"'), "missing PCR field: "+id);
+  }
+  assert.match(html, /OI increases do not prove writing or buying/);
+  assert.match(html, /renderOptionChain\\(o\\)/);
+});

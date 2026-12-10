@@ -136,6 +136,13 @@ test("option chain uses aggregate PCR and near-ATM OI changes", () => {
   assert.equal(ready.oi15m.putChange, 95);
   assert.equal(ready.bias, "BULLISH");
   assert.equal(ready.atmStrike, 25000);
+  assert.equal(ready.oi15m.pcrStart, 1.197);
+  assert.equal(ready.oi15m.pcrNow, 1.314);
+  assert.equal(ready.oi15m.pcrChange, 0.118);
+  assert.equal(ready.strikeRows.length, 4);
+  assert.equal(ready.topCallOiStrikes[0].strike, 25100);
+  assert.equal(ready.topPutOiStrikes[0].strike, 25000);
+  assert.ok(Number.isFinite(ready.maxPain));
 });
 
 test("missing option-chain data stays unavailable rather than inventing PCR", () => {
@@ -351,4 +358,12 @@ test("15-minute option OI vote needs a snapshot near the 15-minute baseline", ()
   assert.equal(result.status, "LIVE");
   assert.equal(result.oi15m.status, "WARMING");
   assert.equal(result.bias, "WARMING");
+});
+
+
+test("stale option-chain snapshots never produce a directional PCR vote", () => {
+  const result = summarizeNiftyOptionChain(bullishOptions, now, [], 25000, now - 180_000);
+  assert.equal(result.status, "STALE");
+  assert.equal(result.bias, "INSUFFICIENT");
+  assert.equal(result.snapshotAgeSec, 180);
 });

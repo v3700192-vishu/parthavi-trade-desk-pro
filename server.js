@@ -156,7 +156,7 @@ async function getNiftyOptionChain(){
       const sampledAt=Date.now();
       const rows=payload.data.optionsChain
         .filter(x=>["CE","PE"].includes(String(x.option_type||"").toUpperCase()))
-        .map(x=>({type:String(x.option_type).toUpperCase(),strike:Number(x.strike_price),oi:Number(x.oi)}))
+        .map(x=>({type:String(x.option_type).toUpperCase(),strike:Number(x.strike_price),oi:Number(x.oi),ltp:Number.isFinite(Number(x.ltp))?Number(x.ltp):null}))
         .filter(x=>Number.isFinite(x.strike)&&Number.isFinite(x.oi));
       const previous=optionOiSnapshots.at(-1);
       if(!previous||sampledAt-previous.at>=55*1000){
@@ -164,7 +164,7 @@ async function getNiftyOptionChain(){
         while(optionOiSnapshots.length&&sampledAt-optionOiSnapshots[0].at>45*60*1000)optionOiSnapshots.shift();
         if(optionOiSnapshots.length>50)optionOiSnapshots.splice(0,optionOiSnapshots.length-50);
       }
-      return {ok:true,body:payload};
+      return {ok:true,body:payload,fetchedAt:new Date(sampledAt).toISOString()};
     }catch(error){
       return {ok:false,error:String(error.message||error).slice(0,160)};
     }
@@ -299,6 +299,7 @@ app.get("/api/prediction",async(req,res)=>{
       optionChainResponse:optionSnapshot.ok?optionSnapshot.body:null,
       newsXml:corporateNews.ok?corporateNews.xml:null,
       optionOiHistory:optionOiSnapshots,
+      optionChainSnapshotFetchedAt:optionSnapshot.ok?optionSnapshot.fetchedAt:null,
       underlyingPrice:quotes.nifty?.lp??null,
       candles:niftyCandles,
       candles15m:aggregateCandles(niftyCandles,15),
