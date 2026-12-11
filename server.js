@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildNiftyDirection, backtestNiftyDirection, normalizeCandles, aggregateCandles } from "./predictionEngine.js";
 import { NIFTY50_COMPONENTS, NIFTY_SECTOR_INDICES, buildMarketImpact } from "./marketImpact.js";
+import { buildFootprintRadar } from "./footprintEngine.js";
 import { nextFyersTokenExpiryAt, isFyersTokenExpired, isFyersAuthFailure } from "./fyersAuth.js";
 import { nseRegularMarketOpen } from "./marketCalendar.js";
 
@@ -344,6 +345,7 @@ app.get("/api/prediction",async(req,res)=>{
       marketSessionLikely:clock.sessionLikely,
       now
     });
+    marketImpact.footprint = buildFootprintRadar(marketImpact.orderBook, now, clock.sessionLikely);
     marketImpact.sources={
       nifty50:componentSnapshot.ok?"LIVE":"UNAVAILABLE",
       optionChain:optionSnapshot.ok?"LIVE":"UNAVAILABLE",

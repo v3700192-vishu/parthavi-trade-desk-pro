@@ -80,3 +80,14 @@ test("source audit displays all seven source groups, including unavailable input
   assert.ok(html.includes("NO VERIFIED VOTE"));
   assert.ok(html.includes("sourceAudit"));
 });
+
+
+test("dashboard includes the isolated Footprint AI depth-proxy panel without changing the primary direction engine", () => {
+  assert.match(html, /FULL FOOTPRINT \+ AI RADAR/);
+  for (const id of ["footprintStatus","footprintSignal","fpBidQty","fpAskQty","fpWeightedImbalance","fpStacked","fpDelta","fpAbsorption","fpExhaustion","fpRows"]) {
+    assert.ok(html.includes('id="'+id+'"'), "missing Footprint AI field: "+id);
+  }
+  assert.ok(html.includes("renderFootprint(m.footprint)"));
+  assert.match(html, /does not affect the main NIFTY direction/i);
+  assert.match(html, /not executed volume/i);
+});

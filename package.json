@@ -6,8 +6,8 @@
   "description": "Standalone read-only NIFTY direction intelligence app using FYERS market data",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test tests/engine.test.js tests/research-backtest.test.js tests/market-impact.test.js tests/market-calendar.test.js tests/fyers-auth.test.js tests/nifty-dashboard-ui.test.js",
-    "check": "node --check server.js && node --check predictionEngine.js && node --check marketImpact.js && node --check marketCalendar.js && node --check fyersAuth.js && node --check researchBacktest.js && node --check scripts/run-nifty-research-backtest.js && node --check tests/engine.test.js && node --check tests/research-backtest.test.js && node --check tests/market-impact.test.js && node --check tests/market-calendar.test.js && node --check tests/fyers-auth.test.js && node --check tests/nifty-dashboard-ui.test.js",
+    "test": "node --test tests/engine.test.js tests/research-backtest.test.js tests/market-impact.test.js tests/market-calendar.test.js tests/fyers-auth.test.js tests/nifty-dashboard-ui.test.js tests/footprint-engine.test.js",
+    "check": "node --check footprintEngine.js && node --check server.js && node --check predictionEngine.js && node --check marketImpact.js && node --check marketCalendar.js && node --check fyersAuth.js && node --check researchBacktest.js && node --check scripts/run-nifty-research-backtest.js && node --check tests/engine.test.js && node --check tests/research-backtest.test.js && node --check tests/market-impact.test.js && node --check tests/market-calendar.test.js && node --check tests/fyers-auth.test.js && node --check tests/nifty-dashboard-ui.test.js && node --check tests/footprint-engine.test.js",
     "research:backtest": "node scripts/run-nifty-research-backtest.js"
   },
   "engines": {

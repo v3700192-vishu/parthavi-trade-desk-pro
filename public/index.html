@@ -178,6 +178,17 @@ body{padding:0!important;color:#fff8f4!important;background:radial-gradient(2px 
  .source-audit-panel .outlook-factors{grid-template-columns:1fr 1fr}
 }
 </style>
+<style id="footprint-ai-style">
+.footprint-ai-panel{border-color:rgba(255,213,46,.34);background:radial-gradient(ellipse at 100% 0%,rgba(255,213,46,.10),transparent 48%),linear-gradient(155deg,#260d15,#15070c)}
+.footprint-ai-panel .footprint-table{min-width:760px}
+.footprint-ai-panel #footprintSignal{font-size:22px;font-weight:1000;letter-spacing:.08em}
+.footprint-ai-panel #footprintSignal.bull{color:#55d6a0}
+.footprint-ai-panel #footprintSignal.bear{color:#ff7884}
+.footprint-ai-panel #footprintSignal.mix{color:#ffdf54}
+.footprint-ai-panel .pcr-metric b{font-size:clamp(12px,2vw,17px)}
+.footprint-ai-panel .pcr-metric small{line-height:1.45}
+@media(max-width:600px){.footprint-ai-panel{padding:13px}.footprint-ai-panel .pcr-head h2{font-size:17px}.footprint-ai-panel .footprint-table{min-width:720px}}
+</style>
 </head>
 <body>
 <header class="topbar">
@@ -479,6 +490,28 @@ AAZlTIhgAA==
  </div></div>
  <p class="depth-note" id="depthDisclaimer">Market depth is a snapshot of displayed liquidity, not proof of executed buying/selling. Orders may be cancelled or changed. Order-book bias is a supporting source only; it cannot override the core 30M / 15M / 5M rule.</p>
 </section>
+
+<section class="pcr-panel footprint-ai-panel" aria-labelledby="footprintTitle">
+ <div class="pcr-head"><div><div class="pcr-kicker">ORDER FLOW RADAR · SHADOW MODE</div><h2 id="footprintTitle">FULL FOOTPRINT + AI RADAR</h2><p>NIFTY Futures five-level liquidity footprint proxy · Bid/Ask size · weighted pressure · stacked depth</p></div><span id="footprintStatus" class="pcr-status">WAITING FOR DATA</span></div>
+ <div class="pcr-decision"><strong id="footprintSignal" class="mix">WAIT</strong><small id="footprintSignalDetail">Waiting for a fresh verified FYERS Futures depth snapshot. This is a displayed-liquidity proxy, not executed trade flow.</small></div>
+ <div class="pcr-metrics">
+  <div class="pcr-metric"><span>BID DEPTH · TOP FIVE</span><b id="fpBidQty">—</b><small>Displayed bid quantity</small></div>
+  <div class="pcr-metric"><span>ASK DEPTH · TOP FIVE</span><b id="fpAskQty">—</b><small>Displayed ask quantity</small></div>
+  <div class="pcr-metric"><span>WEIGHTED BOOK IMBALANCE</span><b id="fpWeightedImbalance">—</b><small>Near-touch levels weighted higher</small></div>
+  <div class="pcr-metric"><span>STACKED DEPTH</span><b id="fpStacked">—</b><small>Three consecutive rank-paired levels</small></div>
+  <div class="pcr-metric"><span>EXECUTED DELTA</span><b id="fpDelta">NOT AVAILABLE</b><small id="fpDeltaDetail">Trade-side classified executions required</small></div>
+  <div class="pcr-metric"><span>ABSORPTION / EXHAUSTION</span><b id="fpAbsorption">NOT AVAILABLE</b><small id="fpExhaustion">Executed trade flow and price response required</small></div>
+ </div>
+ <div class="pcr-details">
+  <div class="pcr-detail"><h3>LIQUIDITY WALLS</h3><p id="fpWalls">Waiting for verified depth.</p></div>
+  <div class="pcr-detail"><h3>ORDER-FLOW INTERPRETATION</h3><p id="fpInterpretation">Shadow-only displayed liquidity. It cannot override the core NIFTY direction.</p></div>
+ </div>
+ <div class="pcr-table-wrap"><div class="pcr-table-title">FIVE-LEVEL LIQUIDITY FOOTPRINT · DISPLAYED QUANTITY, NOT EXECUTED VOLUME</div><div class="pcr-table-scroll">
+  <table class="pcr-table footprint-table" aria-label="NIFTY futures footprint depth proxy"><thead><tr><th>LEVEL</th><th>BID ORDERS</th><th>BID QTY</th><th>BID PRICE</th><th>ASK PRICE</th><th>ASK QTY</th><th>ASK ORDERS</th><th>PAIRED DEPTH</th></tr></thead>
+   <tbody id="fpRows"><tr><td colspan="8" class="pcr-empty">Connect FYERS to load the depth-proxy ladder.</td></tr></tbody></table>
+ </div></div>
+ <p class="depth-note" id="fpDisclaimer">IMPORTANT: FYERS five-level order-book depth shows resting liquidity, not executed Bid × Ask trades. Delta, true absorption, exhaustion, POC and true trade footprint remain unavailable until trade-level exchange data is verified. This Shadow module does not affect the main NIFTY direction or probability.</p>
+</section>
 <section class="pcr-panel" aria-labelledby="pcrTitle">
  <div class="pcr-head"><div><div class="pcr-kicker">FYERS LIVE OPTION-CHAIN INTELLIGENCE</div><h2 id="pcrTitle">NIFTY PCR & OPTION CHAIN PREDICTION</h2><p>Global PCR · Near-ATM PCR · CE/PE OI · 15-minute change · max pain · support/resistance · ATM Greeks</p></div><span id="pcrStatus" class="pcr-status">WAITING FOR DATA</span></div>
  <div class="pcr-decision"><strong id="pcrSignal" class="mix">WAIT</strong><small id="pcrSignalDetail">Connect FYERS to load the live NIFTY option chain. PCR direction is supporting context, not a standalone trade signal.</small></div>
@@ -715,12 +748,57 @@ function renderOrderBook(o){
  show("depthDisclaimer","Snapshot "+(o.sampledAt?formatTime(o.sampledAt):"time unavailable")+" · Five displayed depth levels only. Visible liquidity can be cancelled or replenished; this is not proof of buyer/seller intent. The NIFTY spot index itself has no tradable order book; Futures depth is a proxy. No calibrated win probability is inferred.");
 }
 
+
+function renderFootprint(f){
+ const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
+ const num=(v,d=0)=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("en-IN",{maximumFractionDigits:d,minimumFractionDigits:d});
+ const pct=v=>v===null||v===undefined?"—":(Number(v)>0?"+":"")+Number(v).toFixed(1)+"%";
+ const signal=f?.signal||"WAIT";
+ const signalNode=$("footprintSignal");
+ if(signalNode){signalNode.textContent=signal;signalNode.className=signal==="BULLISH"?"bull":signal==="BEARISH"?"bear":"mix";}
+ if(!f||f.status!=="LIVE"){
+  show("footprintStatus",f?.status==="MARKET_CLOSED"?"MARKET CLOSED":f?.status==="STALE"?"STALE DEPTH":"WAITING FOR VERIFIED DEPTH");
+  show("footprintSignalDetail",f?.context||"No fresh verified FYERS depth snapshot. No directional read is used.");
+  ["fpBidQty","fpAskQty","fpWeightedImbalance","fpStacked","fpWalls"].forEach(id=>show(id,"—"));
+  show("fpDelta","NOT AVAILABLE");show("fpAbsorption","NOT AVAILABLE");
+  show("fpDeltaDetail","Trade-side classified executions required");
+  show("fpExhaustion","Executed trade flow and price response required");
+  show("fpInterpretation",f?.context||"Waiting for verified depth.");
+  show("fpDisclaimer","No live snapshot is available. The module remains in WAIT and does not affect the main NIFTY direction.");
+  const body=$("fpRows");if(body){body.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=8;td.className="pcr-empty";td.textContent="No fresh verified five-level depth.";tr.appendChild(td);body.appendChild(tr);}
+  return;
+ }
+ show("footprintStatus","LIVE DEPTH PROXY · "+num(f.snapshotAgeSec,0)+"s OLD");
+ show("footprintSignalDetail",f.context+" · SHADOW ONLY");
+ show("fpBidQty",num(f.totalBidQty));show("fpAskQty",num(f.totalAskQty));
+ show("fpWeightedImbalance",pct(f.weightedImbalancePct));
+ show("fpStacked",f.stackedDepth?.status==="DETECTED"?(f.stackedDepth.side+" · "+f.stackedDepth.levels+" LEVELS"):"NOT DETECTED");
+ show("fpDelta","NOT AVAILABLE");show("fpAbsorption","NOT AVAILABLE");
+ show("fpDeltaDetail",f.delta?.reason||"Executed trade tape required");
+ show("fpExhaustion",f.exhaustion?.reason||"Executed trade flow and price response required");
+ show("fpWalls","Bid wall "+(f.bidWall?num(f.bidWall.quantity)+" @ "+num(f.bidWall.price,2):"—")+" · Ask wall "+(f.askWall?num(f.askWall.quantity)+" @ "+num(f.askWall.price,2):"—"));
+ show("fpInterpretation",f.context+" This is displayed order-book liquidity, not aggressor buy/sell volume.");
+ const body=$("fpRows");
+ if(body){
+  body.replaceChildren();
+  const rows=Array.isArray(f.rows)?f.rows:[];
+  if(!rows.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=8;td.className="pcr-empty";td.textContent="No verified depth levels.";tr.appendChild(td);body.appendChild(tr);}
+  for(const row of rows){
+   const tr=document.createElement("tr");
+   const values=[row.level,num(row.bidOrders),num(row.bidQty),num(row.bidPrice,2),num(row.askPrice,2),num(row.askQty),num(row.askOrders),pct(row.pairedDepthImbalancePct)];
+   for(const value of values){const td=document.createElement("td");td.textContent=value;tr.appendChild(td);}
+   body.appendChild(tr);
+  }
+ }
+ show("fpDisclaimer",f.disclaimer||"Depth-proxy shadow only. This module does not measure executed Bid × Ask volume and does not change the primary NIFTY direction signal.");
+}
+
 function renderMarketImpact(m){
  const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
- if(!m){show("impactBias","UNAVAILABLE");show("impactAgreement","Market-impact response unavailable.");renderOptionChain(null);renderOrderBook(null);return;}
+ if(!m){show("impactBias","UNAVAILABLE");show("impactAgreement","Market-impact response unavailable.");renderOptionChain(null);renderOrderBook(null);renderFootprint(null);return;}
  show("impactBias",m.bias||"INSUFFICIENT");
  const c=m.constituents||{},si=m.sectorIndices||{},o=m.options||{},ob=m.orderBook||{},p=m.patterns||{},n=m.news||{};
- renderOptionChain(o);renderOrderBook(ob);
+ renderOptionChain(o);renderOrderBook(ob);renderFootprint(m.footprint);
  show("impactBreadth",c.status==="LIVE"||c.status==="PARTIAL"?(c.advancers+" UP · "+c.decliners+" DOWN"):"UNAVAILABLE");
  show("impactBreadthDetail",(c.freshCount??0)+"/"+(c.total??50)+" fresh · snapshot "+(c.snapshotAgeSec===null||c.snapshotAgeSec===undefined?"—":c.snapshotAgeSec+"s ago")+" · "+(c.unchanged??0)+" unchanged · breadth "+(c.breadthPct===null||c.breadthPct===undefined?"—":c.breadthPct+"%"));
  show("impactOption",o.status==="LIVE"?"ATM PCR "+(o.nearAtmPcr??"—"):"UNAVAILABLE");
