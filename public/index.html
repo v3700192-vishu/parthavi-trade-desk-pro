@@ -722,7 +722,7 @@ function renderOrderBook(o){
   clearRows();show("depthDisclaimer","The NIFTY spot index itself has no tradable order book; this panel uses the nearest NIFTY Futures contract. No verified depth is available.");
   return;
  }
- if(o.status==="MARKET_CLOSED"||!o.marketSessionLikely){
+ if(o.status==="MARKET_CLOSED"){
   show("depthStatus","MARKET CLOSED");
   signal("WAIT",o.context||"NSE regular market is closed. No stale order-book direction is used.");
   show("depthDisclaimer","NSE regular market is closed. Previous-session depth is not treated as live. The NIFTY spot index itself has no tradable order book; Futures depth is a proxy.");
