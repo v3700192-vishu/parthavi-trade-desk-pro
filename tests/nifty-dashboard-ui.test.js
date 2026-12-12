@@ -91,3 +91,13 @@ test("dashboard includes the isolated Footprint AI depth-proxy panel without cha
   assert.match(html, /does not affect the main NIFTY direction/i);
   assert.match(html, /not executed volume/i);
 });
+
+test("dashboard includes a separate shadow-only liquidity intelligence panel", () => {
+  assert.match(html, /NIFTY LIQUIDITY INTELLIGENCE ENGINE/);
+  for (const id of ["liquidityStatus","liquiditySignal","liquidityDepth","liquiditySweep","liquidityPoc","liquidityValueArea","liquidityVotes","liquiditySamples"]) {
+    assert.ok(html.includes('id="'+id+'"'), "missing liquidity field: "+id);
+  }
+  assert.ok(html.includes("renderLiquidity(m.liquidity)"));
+  assert.match(html, /not included in the primary 68% weighted-agreement score/i);
+  assert.match(html, /approximate 5-minute bar-volume allocation/i);
+});
