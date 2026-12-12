@@ -512,6 +512,24 @@ AAZlTIhgAA==
  </div></div>
  <p class="depth-note" id="fpDisclaimer">IMPORTANT: FYERS five-level order-book depth shows resting liquidity, not executed Bid × Ask trades. Delta, true absorption, exhaustion, POC and true trade footprint remain unavailable until trade-level exchange data is verified. This Shadow module does not affect the main NIFTY direction or probability.</p>
 </section>
+<section class="pcr-panel liquidity-ai-panel" aria-labelledby="liquidityTitle">
+ <div class="pcr-head"><div><div class="pcr-kicker">LIQUIDITY INTELLIGENCE · SHADOW VALIDATION</div><h2 id="liquidityTitle">NIFTY LIQUIDITY INTELLIGENCE ENGINE</h2><p>Persistent Futures depth · completed-candle sweep/reclaim · approximate session bar-volume profile</p></div><span id="liquidityStatus" class="pcr-status">WARMING UP</span></div>
+ <div class="pcr-decision"><strong id="liquiditySignal" class="mix">WAIT</strong><small id="liquidityDetail">Waiting for multiple distinct live depth snapshots and completed current-session candles. This shadow module does not change the main NIFTY direction.</small></div>
+ <div class="pcr-metrics">
+  <div class="pcr-metric"><span>DEPTH PERSISTENCE</span><b id="liquidityDepth">WARMING</b><small id="liquidityDepthMeta">At least 3 snapshots over 15 seconds</small></div>
+  <div class="pcr-metric"><span>LIQUIDITY SWEEP</span><b id="liquiditySweep">WAIT</b><small id="liquiditySweepMeta">Recent completed 5-minute bars</small></div>
+  <div class="pcr-metric"><span>BAR-VOLUME POC</span><b id="liquidityPoc">—</b><small id="liquidityPocMeta">Approximate typical-price allocation</small></div>
+  <div class="pcr-metric"><span>VALUE AREA · VAL / VAH</span><b id="liquidityValueArea">—</b><small id="liquidityProfileBias">Profile context —</small></div>
+  <div class="pcr-metric"><span>AGREEING COMPONENTS</span><b id="liquidityVotes">0 / 3</b><small id="liquidityVotesMeta">Shadow votes only</small></div>
+  <div class="pcr-metric"><span>DEPTH HISTORY</span><b id="liquiditySamples">0 SNAPSHOTS</b><small id="liquiditySamplesMeta">In-memory warm-up; resets on service restart</small></div>
+ </div>
+ <div class="pcr-details">
+  <div class="pcr-detail"><h3>DEPTH PERSISTENCE</h3><p id="liquidityDepthDetail">Waiting for distinct fresh Futures depth snapshots.</p></div>
+  <div class="pcr-detail"><h3>SWEEP / RECLAIM</h3><p id="liquiditySweepDetail">Waiting for completed 5-minute candles.</p></div>
+  <div class="pcr-detail"><h3>VOLUME PROFILE</h3><p id="liquidityProfileDetail">Waiting for current-session candle volume.</p></div>
+ </div>
+ <p class="depth-note" id="liquidityDisclaimer">SHADOW ONLY · not included in the primary 68% weighted-agreement score. Five-level depth is resting Futures liquidity; sweep detection is an OHLC wick/reclaim heuristic; profile uses approximate 5-minute bar-volume allocation. No trade delta, CVD, true absorption, true volume-at-price, or win probability is inferred.</p>
+</section>
 <section class="pcr-panel" aria-labelledby="pcrTitle">
  <div class="pcr-head"><div><div class="pcr-kicker">FYERS LIVE OPTION-CHAIN INTELLIGENCE</div><h2 id="pcrTitle">NIFTY PCR & OPTION CHAIN PREDICTION</h2><p>Global PCR · Near-ATM PCR · CE/PE OI · 15-minute change · max pain · support/resistance · ATM Greeks</p></div><span id="pcrStatus" class="pcr-status">WAITING FOR DATA</span></div>
  <div class="pcr-decision"><strong id="pcrSignal" class="mix">WAIT</strong><small id="pcrSignalDetail">Connect FYERS to load the live NIFTY option chain. PCR direction is supporting context, not a standalone trade signal.</small></div>
@@ -793,12 +811,47 @@ function renderFootprint(f){
  show("fpDisclaimer",f.disclaimer||"Depth-proxy shadow only. This module does not measure executed Bid × Ask volume and does not change the primary NIFTY direction signal.");
 }
 
+function renderLiquidity(l){
+ const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
+ const num=(v,d=0)=>v===null||v===undefined||!Number.isFinite(Number(v))?"—":Number(v).toLocaleString("en-IN",{maximumFractionDigits:d,minimumFractionDigits:d});
+ const pct=v=>v===null||v===undefined?"—":(Number(v)>0?"+":"")+Number(v).toFixed(1)+"%";
+ const signalNode=$("liquiditySignal");
+ const signal=l?.signal||"WAIT";
+ if(signalNode){signalNode.textContent=signal;signalNode.className=signal==="BULLISH"?"bull":signal==="BEARISH"?"bear":"mix";}
+ if(!l){
+  show("liquidityStatus","UNAVAILABLE");show("liquidityDetail","No liquidity-intelligence response received.");
+  ["liquidityDepth","liquiditySweep","liquidityPoc","liquidityValueArea","liquidityVotes","liquiditySamples"].forEach(id=>show(id,"—"));
+  ["liquidityDepthMeta","liquiditySweepMeta","liquidityProfileBias","liquidityVotesMeta","liquiditySamplesMeta","liquidityDepthDetail","liquiditySweepDetail","liquidityProfileDetail"].forEach(id=>show(id,"Data unavailable."));
+  return;
+ }
+ show("liquidityStatus",l.status==="MARKET_CLOSED"?"MARKET CLOSED":l.status==="READY"?"SHADOW READY":"WARMING UP");
+ show("liquidityDetail",l.reason||"Liquidity evidence is descriptive only.");
+ const d=l.depthPersistence||{},s=l.sweep||{},v=l.volumeProfile||{};
+ show("liquidityDepth",d.status==="READY"?d.signal:"WARMING");
+ show("liquidityDepthMeta",d.sampleCount+" snapshots · "+(d.spanSeconds??"—")+"s · mean "+pct(d.meanImbalancePct));
+ show("liquiditySweep",s.status==="READY"?(s.signal==="NONE"?"NO SWEEP":s.signal):"WARMING");
+ show("liquiditySweepMeta",s.event?"Age "+s.event.ageBars+" bar(s) · "+(s.event.side||"both sides"):"Recent 3 completed bars");
+ show("liquidityPoc",v.status==="READY"?num(v.poc,2):"—");
+ show("liquidityPocMeta",v.status==="READY"?v.bars+" bars · "+num(v.totalVolume)+" volume":"Need 12 positive-volume bars");
+ show("liquidityValueArea",v.status==="READY"?num(v.val,2)+" / "+num(v.vah,2):"—");
+ show("liquidityProfileBias",v.status==="READY"?v.bias+" · close "+num(v.lastClose,2):"Profile not ready");
+ const voteCount=Array.isArray(l.votes)?l.votes.length:0;
+ show("liquidityVotes",voteCount+" / 3");
+ show("liquidityVotesMeta",(l.votes||[]).map(x=>x.source.replaceAll("_"," ")+": "+x.direction).join(" · ")||"No qualifying directional components");
+ show("liquiditySamples",(d.sampleCount||0)+" SNAPSHOTS");
+ show("liquiditySamplesMeta","Depth sample window "+(d.spanSeconds??"—")+"s · in-memory warm-up");
+ show("liquidityDepthDetail",d.reason||"No depth persistence result.");
+ show("liquiditySweepDetail",s.reason||"No sweep/reclaim result.");
+ show("liquidityProfileDetail",v.reason||"No volume-profile result.");
+ show("liquidityDisclaimer",l.disclaimer||"Shadow-only liquidity context; it does not alter the primary NIFTY direction.");
+}
+
 function renderMarketImpact(m){
  const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
- if(!m){show("impactBias","UNAVAILABLE");show("impactAgreement","Market-impact response unavailable.");renderOptionChain(null);renderOrderBook(null);renderFootprint(null);return;}
+ if(!m){show("impactBias","UNAVAILABLE");show("impactAgreement","Market-impact response unavailable.");renderOptionChain(null);renderOrderBook(null);renderFootprint(null);renderLiquidity(null);return;}
  show("impactBias",m.bias||"INSUFFICIENT");
  const c=m.constituents||{},si=m.sectorIndices||{},o=m.options||{},ob=m.orderBook||{},p=m.patterns||{},n=m.news||{};
- renderOptionChain(o);renderOrderBook(ob);renderFootprint(m.footprint);
+ renderOptionChain(o);renderOrderBook(ob);renderFootprint(m.footprint);renderLiquidity(m.liquidity);
  show("impactBreadth",c.status==="LIVE"||c.status==="PARTIAL"?(c.advancers+" UP · "+c.decliners+" DOWN"):"UNAVAILABLE");
  show("impactBreadthDetail",(c.freshCount??0)+"/"+(c.total??50)+" fresh · snapshot "+(c.snapshotAgeSec===null||c.snapshotAgeSec===undefined?"—":c.snapshotAgeSec+"s ago")+" · "+(c.unchanged??0)+" unchanged · breadth "+(c.breadthPct===null||c.breadthPct===undefined?"—":c.breadthPct+"%"));
  show("impactOption",o.status==="LIVE"?"ATM PCR "+(o.nearAtmPcr??"—"):"UNAVAILABLE");
