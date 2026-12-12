@@ -520,7 +520,7 @@ AAZlTIhgAA==
   <div class="pcr-metric"><span>LIQUIDITY SWEEP</span><b id="liquiditySweep">WAIT</b><small id="liquiditySweepMeta">Recent completed 5-minute bars</small></div>
   <div class="pcr-metric"><span>BAR-VOLUME POC</span><b id="liquidityPoc">—</b><small id="liquidityPocMeta">Approximate typical-price allocation</small></div>
   <div class="pcr-metric"><span>VALUE AREA · VAL / VAH</span><b id="liquidityValueArea">—</b><small id="liquidityProfileBias">Profile context —</small></div>
-  <div class="pcr-metric"><span>AGREEING COMPONENTS</span><b id="liquidityVotes">0 / 3</b><small id="liquidityVotesMeta">Shadow votes only</small></div>
+  <div class="pcr-metric"><span>DIRECTIONAL COMPONENT VOTES</span><b id="liquidityVotes">0 / 3</b><small id="liquidityVotesMeta">Shadow votes only</small></div>
   <div class="pcr-metric"><span>DEPTH HISTORY</span><b id="liquiditySamples">0 SNAPSHOTS</b><small id="liquiditySamplesMeta">In-memory warm-up; resets on service restart</small></div>
  </div>
  <div class="pcr-details">
@@ -834,7 +834,7 @@ function renderLiquidity(l){
  show("liquidityPoc",v.status==="READY"?num(v.poc,2):"—");
  show("liquidityPocMeta",v.status==="READY"?v.bars+" bars · "+num(v.totalVolume)+" volume":"Need 12 positive-volume bars");
  show("liquidityValueArea",v.status==="READY"?num(v.val,2)+" / "+num(v.vah,2):"—");
- show("liquidityProfileBias",v.status==="READY"?v.bias+" · close "+num(v.lastClose,2):"Profile not ready");
+ show("liquidityProfileBias",v.status==="READY"?v.bias+" · "+num(v.valueAreaVolumePct,1)+"% area volume · close "+num(v.lastClose,2):"Profile not ready");
  const voteCount=Array.isArray(l.votes)?l.votes.length:0;
  show("liquidityVotes",voteCount+" / 3");
  show("liquidityVotesMeta",(l.votes||[]).map(x=>x.source.replaceAll("_"," ")+": "+x.direction).join(" · ")||"No qualifying directional components");
