@@ -328,6 +328,15 @@ app.get("/api/prediction",async(req,res)=>{
       getNifty50Quotes(),getNiftyOptionChain(),getNseCorporateNews(),
       clock.sessionLikely?getNiftyFuturesOrderBook():Promise.resolve({ok:false,error:"NSE_MARKET_CLOSED"})
     ]);
+    // Use the exact front-month Futures contract returned by the live depth request.
+    // Core NIFTY spot prediction candles remain unchanged; Futures candles are isolated
+    // to the liquidity shadow engine so its volume profile uses real contract volume.
+    const futuresSymbol = orderBookSnapshot.ok ? String(orderBookSnapshot.data?.symbol || "") : "";
+    const futuresCandleSnapshot = clock.sessionLikely && futuresSymbol
+      ? await getHistory(futuresSymbol)
+          .then(candles=>({ok:true,candles}))
+          .catch(error=>({ok:false,candles:[],error:String(error.message||error).slice(0,160)}))
+      : {ok:false,candles:[],error:!clock.sessionLikely?"NSE_MARKET_CLOSED":"NIFTY_FUTURES_SYMBOL_UNAVAILABLE"};
     if(!hasActiveFyersToken())throw new Error("FYERS_RECONNECT_REQUIRED");
     const marketImpact=buildMarketImpact({
       componentRows:componentSnapshot.ok?componentSnapshot.rows:null,
@@ -351,10 +360,21 @@ app.get("/api/prediction",async(req,res)=>{
     marketImpact.footprint = buildFootprintRadar(marketImpact.orderBook, now, clock.sessionLikely);
     const retainedDepthHistory = recordDepthSample(depthHistory, marketImpact.orderBook, now);
     depthHistory.splice(0, depthHistory.length, ...retainedDepthHistory);
+    const liquidityCandles = futuresCandleSnapshot.ok ? futuresCandleSnapshot.candles : [];
     marketImpact.liquidity = buildLiquidityIntelligence({
-      candles:niftyCandles,orderBook:marketImpact.orderBook,depthHistory,
+      candles:liquidityCandles,orderBook:marketImpact.orderBook,depthHistory,
       marketSessionLikely:clock.sessionLikely,now
     });
+    marketImpact.liquidity.dataSource = {
+      provider:"FYERS_API_V3",
+      kind:"FRONT_MONTH_NIFTY_FUTURES_5M",
+      status:futuresCandleSnapshot.ok?"LIVE":"UNAVAILABLE",
+      symbol:futuresSymbol||null,
+      candleCount:liquidityCandles.length,
+      positiveVolumeCandles:liquidityCandles.filter(c=>Number(c.v)>0).length,
+      latestCandleAt:liquidityCandles.length?new Date(Number(liquidityCandles.at(-1).t)*1000).toISOString():null,
+      error:futuresCandleSnapshot.error||null
+    };
     marketImpact.sources={
       nifty50:componentSnapshot.ok?"LIVE":"UNAVAILABLE",
       optionChain:optionSnapshot.ok?"LIVE":"UNAVAILABLE",

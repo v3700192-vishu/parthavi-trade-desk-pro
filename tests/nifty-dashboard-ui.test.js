@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 const html = await readFile(new URL("../public/index.html", import.meta.url), "utf8");
+const server = await readFile(new URL("../server.js", import.meta.url), "utf8");
 
 test("1H is labeled as context only and never presented as a required signal gate", () => {
   assert.match(html, /<small>1H CONTEXT<\/small>/);
@@ -100,4 +101,14 @@ test("dashboard includes a separate shadow-only liquidity intelligence panel", (
   assert.ok(html.includes("renderLiquidity(m.liquidity)"));
   assert.match(html, /not included in the primary 68% weighted-agreement score/i);
   assert.match(html, /approximate 5-minute bar-volume allocation/i);
+});
+
+
+test("Liquidity Intelligence uses live front-month NIFTY Futures candles for sweeps and volume profile", () => {
+  assert.match(server, /getHistory\(futuresSymbol\)/);
+  assert.match(server, /candles:liquidityCandles/);
+  assert.match(server, /kind:"FRONT_MONTH_NIFTY_FUTURES_5M"/);
+  assert.match(server, /positiveVolumeCandles:liquidityCandles\.filter/);
+  assert.ok(html.includes("source.symbol||\"front-month Futures pending\""));
+  assert.match(html, /positive-volume Futures bars/);
 });

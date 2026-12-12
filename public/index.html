@@ -826,23 +826,26 @@ function renderLiquidity(l){
  }
  show("liquidityStatus",l.status==="MARKET_CLOSED"?"MARKET CLOSED":l.status==="READY"?"SHADOW READY":"WARMING UP");
  show("liquidityDetail",l.reason||"Liquidity evidence is descriptive only.");
- const d=l.depthPersistence||{},s=l.sweep||{},v=l.volumeProfile||{};
+ const d=l.depthPersistence||{},s=l.sweep||{},v=l.volumeProfile||{},source=l.dataSource||{};
  show("liquidityDepth",d.status==="READY"?d.signal:"WARMING");
  show("liquidityDepthMeta",d.sampleCount+" snapshots · "+(d.spanSeconds??"—")+"s · mean "+pct(d.meanImbalancePct));
  show("liquiditySweep",s.status==="READY"?(s.signal==="NONE"?"NO SWEEP":s.signal):"WARMING");
  show("liquiditySweepMeta",s.event?"Age "+s.event.ageBars+" bar(s) · "+(s.event.side||"both sides"):"Recent 3 completed bars");
  show("liquidityPoc",v.status==="READY"?num(v.poc,2):"—");
- show("liquidityPocMeta",v.status==="READY"?v.bars+" bars · "+num(v.totalVolume)+" volume":"Need 12 positive-volume bars");
+ show("liquidityPocMeta",v.status==="READY"?v.bars+" Futures bars · "+num(v.totalVolume)+" volume":"Need 12 positive-volume Futures bars");
  show("liquidityValueArea",v.status==="READY"?num(v.val,2)+" / "+num(v.vah,2):"—");
  show("liquidityProfileBias",v.status==="READY"?v.bias+" · "+num(v.valueAreaVolumePct,1)+"% area volume · close "+num(v.lastClose,2):"Profile not ready");
  const voteCount=Array.isArray(l.votes)?l.votes.length:0;
  show("liquidityVotes",voteCount+" / 3");
  show("liquidityVotesMeta",(l.votes||[]).map(x=>x.source.replaceAll("_"," ")+": "+x.direction).join(" · ")||"No qualifying directional components");
  show("liquiditySamples",(d.sampleCount||0)+" SNAPSHOTS");
- show("liquiditySamplesMeta","Depth sample window "+(d.spanSeconds??"—")+"s · in-memory warm-up");
+ show("liquiditySamplesMeta","Depth sample window "+(d.spanSeconds??"—")+"s · "+(source.symbol||"front-month Futures pending")+" · in-memory warm-up");
  show("liquidityDepthDetail",d.reason||"No depth persistence result.");
  show("liquiditySweepDetail",s.reason||"No sweep/reclaim result.");
- show("liquidityProfileDetail",v.reason||"No volume-profile result.");
+ const sourceDetail=source.status==="LIVE"
+  ?"FYERS "+source.symbol+" 5M candles · "+num(source.candleCount)+" bars · "+num(source.positiveVolumeCandles)+" positive-volume bars."
+  :"FYERS Futures candles unavailable · "+(source.error||"front-month contract data pending")+".";
+ show("liquidityProfileDetail",sourceDetail+" "+(v.reason||"No volume-profile result."));
  show("liquidityDisclaimer",l.disclaimer||"Shadow-only liquidity context; it does not alter the primary NIFTY direction.");
 }
 
