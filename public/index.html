@@ -458,7 +458,7 @@ AAZlTIhgAA==
 </section>
 <section class="outlook-panel source-audit-panel" aria-labelledby="outlookTitle">
  <div class="outlook-head">
-  <div><div class="outlook-kicker">EVIDENCE ENGINE · 7 VERIFIED SOURCE GROUPS</div><h2 id="outlookTitle">NIFTY Source Agreement Audit</h2><p>Technical MTF · NIFTY 50 · sectors · option OI · Futures Order Book · chart patterns · NSE disclosures</p></div>
+  <div><div class="outlook-kicker">EVIDENCE ENGINE · 7 WEIGHTED SOURCES + 3 SHADOW INPUTS</div><h2 id="outlookTitle">NIFTY Source Agreement Audit</h2><p>Technical MTF · NIFTY 50 · sectors · option OI · Futures Order Book · chart patterns · NSE disclosures · Liquidity depth persistence · sweep/reclaim · Futures bar-volume profile (shadow only)</p></div>
   <span id="outlookTag" class="outlook-tag">WAIT / INSUFFICIENT</span>
  </div>
  <div class="outlook-main">
@@ -643,7 +643,7 @@ function renderUnifiedOutlook(u){
   &&Number.isFinite(Number(u.directionalAgreementPct));
  show("outlookTag",ready?"CONSENSUS READY":("WAIT · "+String(u?.status||"DATA UNAVAILABLE").replaceAll("_"," ")));
  show("outlookCoverage",pct(u?.coveragePct||0));
- show("outlookSources",(u?.activeSources??0)+" of "+(u?.totalSources??7)+" source groups");
+ show("outlookSources",(u?.activeSources??0)+" of "+(u?.totalSources??7)+" weighted source groups");
  show("outlookBullPct",pct(u?.bullishPct||0));
  show("outlookBearPct",pct(u?.bearishPct||0));
  show("outlookMixPct",pct(u?.mixedPct||0));
@@ -661,7 +661,10 @@ function renderUnifiedOutlook(u){
   OPTION_OI_15M:"15M OPTION OI",
   ORDER_BOOK_DEPTH:"NIFTY FUTURES ORDER BOOK",
   CHART_PATTERNS:"MULTI-TIMEFRAME PATTERNS",
-  CORPORATE_NEWS:"NSE DISCLOSURES"
+  CORPORATE_NEWS:"NSE DISCLOSURES",
+  LIQUIDITY_DEPTH_PERSISTENCE:"FUTURES DEPTH PERSISTENCE · SHADOW",
+  LIQUIDITY_SWEEP_RECLAIM:"FUTURES SWEEP / RECLAIM · SHADOW",
+  LIQUIDITY_BAR_VOLUME_PROFILE:"FUTURES BAR-VOLUME PROFILE · SHADOW"
  };
  const box=$("outlookFactors");
  if(box){
@@ -670,7 +673,12 @@ function renderUnifiedOutlook(u){
    const item=document.createElement("div");item.className="outlook-factor";
    const title=document.createElement("span");title.textContent=labels[source.key]||source.key;
    const vote=document.createElement("b");
-   vote.textContent=source.active?source.bias+" · WEIGHT "+source.weight:"WAIT · NO VERIFIED VOTE · WEIGHT "+source.weight;
+   if(source.shadowOnly){
+    const componentState=String(source.componentStatus||"UNAVAILABLE").replaceAll("_"," ");
+    vote.textContent="SHADOW ONLY · "+(source.bias||"WAIT")+" · "+componentState+" · WEIGHT 0";
+   }else{
+    vote.textContent=source.active?source.bias+" · WEIGHT "+source.weight:"WAIT · NO VERIFIED VOTE · WEIGHT "+source.weight;
+   }
    const detail=document.createElement("small");detail.textContent=source.reason||"No verified source vote";
    item.append(title,vote,detail);box.appendChild(item);
   }

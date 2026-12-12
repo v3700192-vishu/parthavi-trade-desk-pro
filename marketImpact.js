@@ -482,6 +482,82 @@ function validBias(value) {
   return ["BULLISH", "BEARISH", "MIXED"].includes(value) ? value : null;
 }
 
+const LIQUIDITY_SHADOW_COMPONENTS = Object.freeze([
+  {
+    key: "LIQUIDITY_DEPTH_PERSISTENCE",
+    label: "Futures depth persistence",
+    component: "depthPersistence",
+    direction: "signal",
+    limitation: "Resting Futures book-depth snapshots; this is not executed trade flow."
+  },
+  {
+    key: "LIQUIDITY_SWEEP_RECLAIM",
+    label: "Futures sweep / reclaim",
+    component: "sweep",
+    direction: "signal",
+    limitation: "Completed 5-minute candle wick/reclaim heuristic; this is not transaction-level stop-flow."
+  },
+  {
+    key: "LIQUIDITY_BAR_VOLUME_PROFILE",
+    label: "Futures bar-volume profile",
+    component: "volumeProfile",
+    direction: "bias",
+    limitation: "Approximate 5-minute bar-volume proxy; this is not transaction-level volume-at-price."
+  }
+]);
+
+/**
+ * Adds the three Liquidity Intelligence observations to the source audit only.
+ * They carry zero weight and never enter factors, coverage or the 68% decision.
+ * They remain shadow-only until independently validated out of sample.
+ */
+export function appendLiquidityShadowSources(unifiedOutlook, liquidity = {}, dataSource = null) {
+  if (!unifiedOutlook || !Array.isArray(unifiedOutlook.sourceAudit)) return unifiedOutlook;
+
+  const shadowRows = LIQUIDITY_SHADOW_COMPONENTS.map(spec => {
+    const component = liquidity?.[spec.component] || {};
+    const componentStatus = String(component.status || "UNAVAILABLE");
+    const rawDirection = component?.[spec.direction];
+    const bias = validBias(rawDirection) || "WAIT";
+    const details = [
+      component.reason || "No component evidence is currently available.",
+      spec.limitation,
+      "NOT BACKTESTED · excluded from the primary 68% weighted-agreement score."
+    ];
+    if (spec.key === "LIQUIDITY_BAR_VOLUME_PROFILE") {
+      if (dataSource?.status === "LIVE") {
+        details.push("FYERS " + (dataSource.symbol || "front-month NIFTY Futures")
+          + " 5M source · " + (dataSource.candleCount ?? 0) + " bars · "
+          + (dataSource.positiveVolumeCandles ?? 0) + " positive-volume bars.");
+      } else {
+        details.push("FYERS Futures candle source unavailable: "
+          + (dataSource?.error || "front-month contract data pending") + ".");
+      }
+    }
+    return {
+      key: spec.key,
+      weight: 0,
+      active: false,
+      status: "SHADOW_ONLY",
+      componentStatus,
+      bias,
+      shadowOnly: true,
+      validation: "NOT_BACKTESTED",
+      reason: details.join(" ")
+    };
+  });
+
+  const shadowKeys = new Set(shadowRows.map(row => row.key));
+  return {
+    ...unifiedOutlook,
+    sourceAudit: [
+      ...unifiedOutlook.sourceAudit.filter(row => !shadowKeys.has(row.key)),
+      ...shadowRows
+    ],
+    shadowOnlySourceCount: shadowRows.length
+  };
+}
+
 export function buildUnifiedOutlook({
   prediction = null,
   constituents = {},

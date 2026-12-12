@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildNiftyDirection, backtestNiftyDirection, normalizeCandles, aggregateCandles } from "./predictionEngine.js";
-import { NIFTY50_COMPONENTS, NIFTY_SECTOR_INDICES, buildMarketImpact } from "./marketImpact.js";
+import { NIFTY50_COMPONENTS, NIFTY_SECTOR_INDICES, buildMarketImpact, appendLiquidityShadowSources } from "./marketImpact.js";
 import { buildFootprintRadar } from "./footprintEngine.js";
 import { buildLiquidityIntelligence, recordDepthSample } from "./liquidityEngine.js";
 import { nextFyersTokenExpiryAt, isFyersTokenExpired, isFyersAuthFailure } from "./fyersAuth.js";
@@ -375,6 +375,11 @@ app.get("/api/prediction",async(req,res)=>{
       latestCandleAt:liquidityCandles.length?new Date(Number(liquidityCandles.at(-1).t)*1000).toISOString():null,
       error:futuresCandleSnapshot.error||null
     };
+    // Liquidity is visible in the audit as shadow evidence, but never changes
+    // the primary weighted factors, available weight, coverage or 68% threshold.
+    marketImpact.unifiedOutlook=appendLiquidityShadowSources(
+      marketImpact.unifiedOutlook,marketImpact.liquidity,marketImpact.liquidity.dataSource
+    );
     marketImpact.sources={
       nifty50:componentSnapshot.ok?"LIVE":"UNAVAILABLE",
       optionChain:optionSnapshot.ok?"LIVE":"UNAVAILABLE",

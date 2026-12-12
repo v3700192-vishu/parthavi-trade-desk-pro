@@ -74,12 +74,16 @@ test("the source audit is secondary and does not render a second final direction
   assert.match(html, /68% weighted-agreement gate/);
 });
 
-test("source audit displays all seven source groups, including unavailable inputs", () => {
-  assert.match(html, /7 VERIFIED SOURCE GROUPS/);
+test("source audit displays seven weighted groups plus the three zero-weight liquidity shadow inputs", () => {
+  assert.match(html, /7 WEIGHTED SOURCES \+ 3 SHADOW INPUTS/);
   assert.match(html, /NSE DISCLOSURES/);
   assert.match(html, /NIFTY FUTURES ORDER BOOK/);
+  assert.match(html, /FUTURES DEPTH PERSISTENCE/);
+  assert.match(html, /FUTURES SWEEP \/ RECLAIM/);
+  assert.match(html, /FUTURES BAR-VOLUME PROFILE/);
   assert.ok(html.includes("NO VERIFIED VOTE"));
   assert.ok(html.includes("sourceAudit"));
+  assert.match(server, /appendLiquidityShadowSources\(/);
 });
 
 

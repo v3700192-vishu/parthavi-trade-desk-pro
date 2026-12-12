@@ -10,6 +10,7 @@ import {
   detectNiftyChartPatterns,
   parseNseCorporateNews,
   buildUnifiedOutlook,
+  appendLiquidityShadowSources,
   buildMarketImpact
 } from "../marketImpact.js";
 
@@ -370,6 +371,43 @@ test("unified outlook reports weighted source agreement, not probability", () =>
   assert.equal(result.decisionThresholdPct, 68);
   assert.equal(result.calibration, "NOT_BACKTESTED");
   assert.match(result.disclaimer, /not a win probability/i);
+});
+
+test("Liquidity observations appear in source audit as zero-weight shadow inputs only", () => {
+  const base = buildUnifiedOutlook({
+    prediction: {
+      direction: "BULLISH", quoteFresh: true, signalReady: true,
+      frames: { "5M": {}, "15M": {}, "30M": {} }
+    },
+    constituents: { status: "LIVE", bias: "BULLISH", freshCount: 50, total: 50 },
+    sectorIndices: { status: "LIVE", bias: "BULLISH", freshCount: 14, total: 14 },
+    marketSessionLikely: true,
+    now
+  });
+  const attached = appendLiquidityShadowSources(base, {
+    status: "READY",
+    depthPersistence: { status: "READY", signal: "BULLISH", sampleCount: 4, spanSeconds: 20, reason: "Bid persistence observed." },
+    sweep: { status: "READY", signal: "BEARISH", reason: "Recent high swept and reclaimed." },
+    volumeProfile: { status: "READY", bias: "BALANCED", bars: 18, reason: "Close is inside value area." }
+  }, {
+    status: "LIVE", provider: "FYERS_API_V3", symbol: "NSE:NIFTY26DECFUT",
+    candleCount: 20, positiveVolumeCandles: 18
+  });
+  const rows = attached.sourceAudit.filter(row => row.shadowOnly);
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.map(row => row.key), [
+    "LIQUIDITY_DEPTH_PERSISTENCE",
+    "LIQUIDITY_SWEEP_RECLAIM",
+    "LIQUIDITY_BAR_VOLUME_PROFILE"
+  ]);
+  assert.deepEqual(rows.map(row => row.bias), ["BULLISH", "BEARISH", "WAIT"]);
+  assert.ok(rows.every(row => row.weight === 0 && row.active === false && row.status === "SHADOW_ONLY"));
+  assert.equal(attached.totalSources, base.totalSources);
+  assert.equal(attached.totalPossibleWeight, base.totalPossibleWeight);
+  assert.equal(attached.availableWeight, base.availableWeight);
+  assert.equal(attached.factors.length, base.factors.length);
+  assert.match(rows[2].reason, /positive-volume bars/);
+  assert.match(rows[2].reason, /NOT BACKTESTED/);
 });
 
 test("unified outlook returns MIXED when no direction has 55% weighted support", () => {
