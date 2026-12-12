@@ -85,6 +85,7 @@ test("bar-volume profile is explicitly marked as an approximation", () => {
   assert.equal(result.volumeProfile.method, "BAR_VOLUME_PROXY");
   assert.ok(result.volumeProfile.poc !== null);
   assert.ok(result.volumeProfile.vah >= result.volumeProfile.val);
+  assert.ok(result.volumeProfile.valueAreaVolumePct >= 70);
   assert.match(result.volumeProfile.disclaimer, /not transaction-level/i);
 });
 
