@@ -168,16 +168,37 @@ function buildBarVolumeProfile(candles, now) {
       bars: rows.length, poc: null, vah: null, val: null, reason: "No usable positive candle volume." };
   }
   const entries = [...bins.entries()].sort((a, b) => b[1] - a[1]);
-  const poc = entries[0][0];
-  let covered = 0;
-  const included = [];
-  for (const [price, volume] of entries) {
-    included.push(price);
-    covered += volume;
-    if (covered / totalVolume >= 0.70) break;
+  const minPrice = Math.min(...bins.keys());
+  const maxPrice = Math.max(...bins.keys());
+  const firstBin = Math.floor(minPrice / PROFILE_BIN_POINTS) * PROFILE_BIN_POINTS;
+  const lastBin = Math.ceil(maxPrice / PROFILE_BIN_POINTS) * PROFILE_BIN_POINTS;
+  const denseBins = [];
+  for (let price = firstBin; price <= lastBin; price += PROFILE_BIN_POINTS) {
+    denseBins.push({ price, volume: bins.get(price) || 0 });
   }
-  const val = Math.min(...included);
-  const vah = Math.max(...included);
+  let pocIndex = 0;
+  for (let i = 1; i < denseBins.length; i += 1) {
+    if (denseBins[i].volume > denseBins[pocIndex].volume) pocIndex = i;
+  }
+  let lowIndex = pocIndex;
+  let highIndex = pocIndex;
+  let covered = denseBins[pocIndex].volume;
+  while (covered / totalVolume < 0.70 && (lowIndex > 0 || highIndex < denseBins.length - 1)) {
+    const lowerVolume = lowIndex > 0 ? denseBins[lowIndex - 1].volume : -1;
+    const higherVolume = highIndex < denseBins.length - 1 ? denseBins[highIndex + 1].volume : -1;
+    if (higherVolume >= lowerVolume && highIndex < denseBins.length - 1) {
+      highIndex += 1;
+      covered += denseBins[highIndex].volume;
+    } else if (lowIndex > 0) {
+      lowIndex -= 1;
+      covered += denseBins[lowIndex].volume;
+    } else {
+      break;
+    }
+  }
+  const poc = denseBins[pocIndex].price;
+  const val = denseBins[lowIndex].price;
+  const vah = denseBins[highIndex].price;
   const lastClose = Number(rows.at(-1).c);
   const bias = lastClose > vah ? "BULLISH" : lastClose < val ? "BEARISH" : "BALANCED";
   const topNodes = entries.slice(0, 3).map(([price, volume]) => ({
@@ -187,6 +208,7 @@ function buildBarVolumeProfile(candles, now) {
     status: "READY", method: "BAR_VOLUME_PROXY", bias, bars: rows.length,
     totalVolume: round(totalVolume, 0), binSizePoints: PROFILE_BIN_POINTS,
     poc: round(poc), vah: round(vah), val: round(val), lastClose: round(lastClose),
+    valueAreaVolumePct: round(covered / totalVolume * 100, 1),
     topNodes,
     reason: bias === "BULLISH" ? "Last close is above the approximate 70% bar-volume value area."
       : bias === "BEARISH" ? "Last close is below the approximate 70% bar-volume value area."
@@ -236,8 +258,8 @@ export function buildLiquidityIntelligence({
     readyComponents, totalComponents: 3,
     affectsPrediction: false, probabilityPct: null,
     calibration: "NOT_BACKTESTED", historyMode: "IN_MEMORY_WARMUP",
-    reason: signal === "BULLISH" ? "At least two independent liquidity components support bullish context."
-      : signal === "BEARISH" ? "At least two independent liquidity components support bearish context."
+    reason: signal === "BULLISH" ? "At least two of the three liquidity components support bullish context."
+      : signal === "BEARISH" ? "At least two of the three liquidity components support bearish context."
       : signal === "MIXED" ? "Liquidity components disagree; no directional confirmation."
       : "Fewer than two directional liquidity components agree; no liquidity direction is issued.",
     disclaimer: "SHADOW ONLY: not included in the primary 68% score. Depth is resting Futures liquidity; sweeps are completed-candle wick/reclaim heuristics; volume profile is approximate 5-minute bar-volume allocation. No true executed Bid x Ask delta, CVD, absorption or win probability is inferred."
