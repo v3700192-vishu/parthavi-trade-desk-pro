@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { buildNiftyDirection, backtestNiftyDirection, normalizeCandles, aggregateCandles } from "./predictionEngine.js";
 import { NIFTY50_COMPONENTS, NIFTY_SECTOR_INDICES, buildMarketImpact } from "./marketImpact.js";
 import { buildFootprintRadar } from "./footprintEngine.js";
+import { buildLiquidityIntelligence, recordDepthSample } from "./liquidityEngine.js";
 import { nextFyersTokenExpiryAt, isFyersTokenExpired, isFyersAuthFailure } from "./fyersAuth.js";
 import { nseRegularMarketOpen } from "./marketCalendar.js";
 
@@ -26,6 +27,7 @@ let lastError=null;
 const authStates=new Map();
 const cache=new Map();
 const optionOiSnapshots=[];
+const depthHistory=[];
 
 function noStore(res){res.set("Cache-Control","no-store, no-cache, must-revalidate");}
 function authReady(){return !!(APP_ID&&APP_SECRET&&REDIRECT_URI);}
@@ -35,6 +37,7 @@ function clearFyersToken(reason=null){
   tokenExpiresAt=0;
   cache.clear();
   optionOiSnapshots.length=0;
+  depthHistory.length=0;
   if(reason)lastError=reason;
 }
 function hasActiveFyersToken(){
@@ -346,6 +349,12 @@ app.get("/api/prediction",async(req,res)=>{
       now
     });
     marketImpact.footprint = buildFootprintRadar(marketImpact.orderBook, now, clock.sessionLikely);
+    const retainedDepthHistory = recordDepthSample(depthHistory, marketImpact.orderBook, now);
+    depthHistory.splice(0, depthHistory.length, ...retainedDepthHistory);
+    marketImpact.liquidity = buildLiquidityIntelligence({
+      candles:niftyCandles,orderBook:marketImpact.orderBook,depthHistory,
+      marketSessionLikely:clock.sessionLikely,now
+    });
     marketImpact.sources={
       nifty50:componentSnapshot.ok?"LIVE":"UNAVAILABLE",
       optionChain:optionSnapshot.ok?"LIVE":"UNAVAILABLE",
