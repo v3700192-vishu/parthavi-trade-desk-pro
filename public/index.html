@@ -636,6 +636,9 @@ function updateLiveClock(){
 function showLastRefresh(){
  $("lastUpdated").textContent="LAST PREDICTION REFRESH · "+formatRefreshTime(Date.now());
 }
+let lastSourceAuditKey=null;
+let lastOptionStrikeRowsKey=null;
+let lastNewsHeadlinesKey=null;
 function renderUnifiedOutlook(u){
  const show=(id,value)=>{const node=$(id);if(node)node.textContent=value;};
  const pct=value=>Number.isFinite(Number(value))?Number(value).toFixed(1)+"%":"0.0%";
@@ -668,7 +671,9 @@ function renderUnifiedOutlook(u){
   LIQUIDITY_BAR_VOLUME_PROFILE:"FUTURES BAR-VOLUME PROFILE · SHADOW"
  };
  const box=$("outlookFactors");
- if(box){
+ const sourceAuditKey=JSON.stringify(rows);
+ if(box && sourceAuditKey!==lastSourceAuditKey){
+  lastSourceAuditKey=sourceAuditKey;
   box.replaceChildren();
   for(const source of rows){
    const item=document.createElement("div");item.className="outlook-factor";
@@ -696,7 +701,7 @@ function renderOptionChain(o){
   show("pcrStatus","OPTION CHAIN UNAVAILABLE");
   decision("WAIT",o?.context||"No verified FYERS option-chain data. PCR and OI direction are unavailable.");
   ["pcrGlobal","pcrNear","pcr15mChange","pcrCallOi","pcrPutOi","pcrAtmMaxPain","pcrSpotExpiry","pcrCallDaily","pcrPutDaily","pcr15mAge","pcrOi15m","pcrPremium15m","pcrWalls","pcrGreeks","pcrTopCalls","pcrTopPuts"].forEach(id=>show(id,"—"));
-  const body=$("pcrStrikeRows");if(body){body.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.className="pcr-empty";td.textContent="No current option-chain snapshot.";tr.appendChild(td);body.appendChild(tr);}
+  const body=$("pcrStrikeRows");if(body && lastOptionStrikeRowsKey!=="__unavailable__"){lastOptionStrikeRowsKey="__unavailable__";body.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.className="pcr-empty";td.textContent="No current option-chain snapshot.";tr.appendChild(td);body.appendChild(tr);}
   show("pcrDisclaimer","No verified option-chain snapshot. No PCR value or directional inference is shown.");
   return;
  }
@@ -730,9 +735,14 @@ function renderOptionChain(o){
  show("pcrTopCalls",top(o.topCallOiStrikes));show("pcrTopPuts",top(o.topPutOiStrikes));
  const body=$("pcrStrikeRows");
  if(body){
-  body.replaceChildren();const rows=Array.isArray(o.strikeRows)?o.strikeRows:[];
-  if(!rows.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.className="pcr-empty";td.textContent="No near-ATM strikes returned by provider.";tr.appendChild(td);body.appendChild(tr);}
-  for(const row of rows){const tr=document.createElement("tr"),values=[num(row.strike),num(row.CE?.oi),signed(row.CE?.oiChange),num(row.CE?.iv,2),num(row.PE?.oi),signed(row.PE?.oiChange),num(row.PE?.iv,2)];for(const value of values){const td=document.createElement("td");td.textContent=value;tr.appendChild(td);}body.appendChild(tr);}
+  const rows=Array.isArray(o.strikeRows)?o.strikeRows:[];
+  const strikeRowsKey=JSON.stringify(rows);
+  if(strikeRowsKey!==lastOptionStrikeRowsKey){
+   lastOptionStrikeRowsKey=strikeRowsKey;
+   body.replaceChildren();
+   if(!rows.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.className="pcr-empty";td.textContent="No near-ATM strikes returned by provider.";tr.appendChild(td);body.appendChild(tr);}
+   for(const row of rows){const tr=document.createElement("tr"),values=[num(row.strike),num(row.CE?.oi),signed(row.CE?.oiChange),num(row.CE?.iv,2),num(row.PE?.oi),signed(row.PE?.oiChange),num(row.PE?.iv,2)];for(const value of values){const td=document.createElement("td");td.textContent=value;tr.appendChild(td);}body.appendChild(tr);}
+  }
  }
  show("pcrDisclaimer","Snapshot "+(o.sampledAt?formatTime(o.sampledAt):"time unavailable")+" · OI change alone cannot identify buyer vs writer. Premium/OI context is descriptive, not proof. PCR is not win probability or historical accuracy.");
 }
@@ -892,9 +902,11 @@ function renderMarketImpact(m){
  show("impactLeaders",movers(c.leaders));show("impactLaggards",movers(c.laggards));
  show("impactNewsStatus",n.status==="LIVE"?"NSE RSS · "+(n.matchedCount||0)+" MATCHED":"NSE RSS · UNAVAILABLE");
  const list=$("impactHeadlines");
- if(list){
+ const items=Array.isArray(n.headlines)?n.headlines:[];
+ const headlinesKey=JSON.stringify({status:n.status,headlines:items});
+ if(list && headlinesKey!==lastNewsHeadlinesKey){
+  lastNewsHeadlinesKey=headlinesKey;
   list.replaceChildren();
-  const items=Array.isArray(n.headlines)?n.headlines:[];
   if(!items.length){
    const empty=document.createElement("div");empty.className="impact-headline";
    empty.textContent=n.status==="LIVE"?"No matched NIFTY 50 corporate disclosure in the feed window.":"NSE disclosure feed unavailable; no news inference used.";
@@ -1048,15 +1060,9 @@ async function runBacktest(){
 }
 $("runBacktest").addEventListener("click",runBacktest);
 async function syncConnection(){
- try{
-  const s=await fetch("/api/status",{cache:"no-store"}).then(r=>r.json());
-  $("connectionText").textContent=s.fyersConnected?"FYERS CONNECTED":s.reconnectRequired?"FYERS 2FA LOGIN REQUIRED":s.fyersConfigured?"READY TO CONNECT":"FYERS SETUP REQUIRED";
-  $("connection").dataset.state=s.fyersConnected?"connected":"disconnected";
-  if(s.fyersConnected)await refresh();
- }catch(e){
-  $("connectionText").textContent="STATUS UNAVAILABLE";
-  $("connection").dataset.state="disconnected";
- }
+ // The prediction request already verifies the FYERS session. A second status
+ // request is only needed by refresh() when prediction fails.
+ await refresh();
 }
 async function autoRefreshLoop(){
  if(!document.hidden)await syncConnection();
