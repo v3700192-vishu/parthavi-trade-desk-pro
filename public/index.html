@@ -443,6 +443,7 @@ AAZlTIhgAA==
 <section class="card consensus-hero">
 <div class="center"><div class="label">NIFTY DIRECTION AI · MULTI-SOURCE CONSENSUS</div><div id="direction" class="direction mix">WAIT</div><div id="reason" class="reason">Connect FYERS and wait for verified source agreement.</div><div id="overallScore" class="overall-score">DIRECTIONAL AGREEMENT · WITHHELD</div><div class="score-note">Weighted share of verified source votes · NOT a win probability</div><div class="direction-agreement-meter"><i id="directionAgreementBar"></i></div><div id="directionAgreementMeta" class="direction-agreement-meta">A directional percentage appears only after all verification gates pass.</div><div id="status" class="status">Waiting for verified market data</div><div id="lastUpdated" class="last-updated">LAST PREDICTION REFRESH · WAITING</div><div id="lastClosedLine" class="lastclosed"></div></div>
 <div class="actions"><a class="connect-link" id="connect" href="https://parthavi-nifty-direction-ai.onrender.com/api/fyers/connect" target="_self">CONNECT FYERS</a><button class="secondary" id="refresh" type="button">REFRESH</button></div>
+<div class="rule-note">TIMEFRAME MODEL READINGS · EACH TIMEFRAME IS INDEPENDENT · NOT CONFIRMED TRADE SIGNALS</div>
 <div class="grid">
 <div class="frame"><small>5M ENTRY</small><b id="f5">—</b><span class="frame-score" id="f5score">MODEL SCORE · —</span></div>
 <div class="frame"><small>15M SETUP</small><b id="f15">—</b><span class="frame-score" id="f15score">MODEL SCORE · —</span></div>
@@ -927,6 +928,8 @@ function render(data){
  const live=!!(p.signalReady===true&&p.quoteFresh&&p.status==="VERIFIED_FYERS_DATA"&&marketOpen);
  const d=u?.status==="READY"&&["BULLISH","BEARISH"].includes(u.direction)
    &&Number.isFinite(Number(u.directionalAgreementPct))?u.direction:"WAIT";
+ const timeframeConflict=p.signalReady===true&&p.direction==="WAIT";
+ const timeframeReadout=["30M","15M","5M"].map(tf=>tf+" "+frameLabel(p.frames?.[tf])).join(" · ");
  $("direction").textContent=d;$("direction").className="direction "+(d==="BULLISH"?"bull":d==="BEARISH"?"bear":"mix");
  $("reason").textContent=d!=="WAIT"
    ?(u.directionReason||"Verified multi-source consensus.")
@@ -937,8 +940,9 @@ function render(data){
  $("status").textContent=!p.quoteFresh?"LIVE QUOTE STALE · SIGNAL BLOCKED"
    :!marketOpen?"MARKET CLOSED / NSE HOLIDAY · LIVE SIGNAL DISABLED"
    :!p.signalReady?"QUOTE VERIFIED · WAITING FOR COMPLETED CORE HISTORY"
+   :timeframeConflict?"INPUTS VERIFIED · TIMEFRAME GATE BLOCKED · "+timeframeReadout
    :d!=="WAIT"?"LIVE CONSENSUS · "+(u.activeSources||0)+"/"+(u.totalSources||7)+" SOURCES VERIFIED"
-   :"LIVE DATA VERIFIED · WAITING FOR 68% MULTI-SOURCE CONSENSUS";
+   :"CORE TIMEFRAMES ALIGNED · MULTI-SOURCE GATE NOT PASSED";
  $("status").className="status";
  $("f5").textContent=frameLabel(p.frames["5M"]);$("f15").textContent=frameLabel(p.frames["15M"]);$("f30").textContent=frameLabel(p.frames["30M"]);
  $("f60").textContent=p.frames["1H"]?frameLabel(p.frames["1H"]):"CONTEXT ONLY";
@@ -952,9 +956,9 @@ function render(data){
  if(meterMeta)meterMeta.textContent=d!=="WAIT"
    ?u.activeSources+" of "+u.totalSources+" source groups verified · "+Number(u.coveragePct).toFixed(1)+"% source-weight coverage"
    :(u?.directionReason||"Directional percentage is withheld until all gates pass.");
- $("f5score").textContent="MODEL SCORE · "+scoreText(p.frames["5M"]?.score);
- $("f15score").textContent="MODEL SCORE · "+scoreText(p.frames["15M"]?.score);
- $("f30score").textContent="MODEL SCORE · "+scoreText(p.frames["30M"]?.score);
+ $("f5score").textContent="RAW MODEL SCORE · "+scoreText(p.frames["5M"]?.score);
+ $("f15score").textContent="RAW MODEL SCORE · "+scoreText(p.frames["15M"]?.score);
+ $("f30score").textContent="RAW MODEL SCORE · "+scoreText(p.frames["30M"]?.score);
  $("f60score").textContent=p.frames["1H"]?"CONTEXT SCORE · "+scoreText(p.frames["1H"]?.score):"CONTEXT ONLY · NOT A SIGNAL GATE";
  $("priceLabel").textContent=live?"NIFTY LIVE PRICE":"NIFTY LAST CLOSE";
  $("price").textContent=(live?data.data.niftyQuote?.price:p.lastClosedPrice)??data.data.niftyQuote?.price??"—";
