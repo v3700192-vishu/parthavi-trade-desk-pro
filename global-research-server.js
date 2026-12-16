@@ -21,40 +21,61 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
-app.get("/api/backtest", async (_req, res) => {
+app.get("/api/backtest/status", (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  if (activeRun) {
+    return res.json({
+      ok: true,
+      status: "RUNNING",
+      startedAt: activeRun.startedAt
+    });
+  }
+  if (lastReport) {
+    return res.json({
+      ok: true,
+      status: lastReport.status,
+      completedAt: new Date(lastReportAt).toISOString(),
+      report: lastReport
+    });
+  }
+  return res.json({ ok: true, status: "NOT_RUN" });
+});
+
+app.get("/api/backtest", (_req, res) => {
   res.set("Cache-Control", "no-store");
   if (lastReport && Date.now() - lastReportAt < CACHE_MS) {
-    return res.json({ ok: true, cached: true, report: lastReport });
+    return res.json({ ok: true, cached: true, status: lastReport.status, report: lastReport });
   }
-  if (activeRun) return res.status(409).json({ ok: false, error: "BACKTEST_ALREADY_RUNNING" });
+  if (activeRun) {
+    return res.status(202).json({ ok: true, status: "RUNNING", startedAt: activeRun.startedAt });
+  }
   if (lastReportAt && Date.now() - lastReportAt < MIN_RUN_GAP_MS) {
     return res.status(429).json({ ok: false, error: "BACKTEST_RATE_LIMITED" });
   }
 
-  activeRun = runGlobalPremarketResearch()
+  const run = { startedAt: new Date().toISOString() };
+  activeRun = run;
+  runGlobalPremarketResearch()
     .then(report => {
       lastReport = report;
       lastReportAt = Date.now();
       console.log("[GLOBAL_PREMARKET_BACKTEST]", JSON.stringify(report));
-      return report;
     })
     .catch(error => {
       lastReportAt = Date.now();
       console.error("[GLOBAL_PREMARKET_BACKTEST_ERROR]", String(error?.message || error));
-      throw error;
+      run.error = String(error?.message || error).slice(0, 300);
     })
-    .finally(() => { activeRun = null; });
-
-  try {
-    const report = await activeRun;
-    return res.json({ ok: true, cached: false, report });
-  } catch (error) {
-    return res.status(502).json({
-      ok: false,
-      error: "GLOBAL_PREMARKET_BACKTEST_FAILED",
-      message: String(error?.message || error).slice(0, 300)
+    .finally(() => {
+      if (activeRun === run) activeRun = null;
     });
-  }
+
+  return res.status(202).json({
+    ok: true,
+    status: "STARTED",
+    startedAt: run.startedAt,
+    poll: "/api/backtest/status"
+  });
 });
 
 app.listen(PORT, "0.0.0.0", () => {
