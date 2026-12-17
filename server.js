@@ -546,6 +546,7 @@ app.get("/api/backtest",async(req,res)=>{
 
 function opening921Page(report) {
   const pct = value => value == null ? "N/A" : Number(value).toFixed(1) + "%";
+  const points = value => value == null ? "—" : Number(value).toFixed(2);
   const escHtml = value => String(value ?? "—").replace(/[&<>"']/g, ch => ({
     "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
   }[ch]));
@@ -553,30 +554,31 @@ function opening921Page(report) {
     const direction = item.direction === "DOJI" ? "NO TRADE" : item.direction;
     return "<tr><td>" + escHtml(item.date) + "</td><td>" + escHtml(direction) +
       "</td><td>" + escHtml(item.entryPrice ?? "—") + "</td><td>" +
-      escHtml(item.targetPrice ?? "—") + "</td><td>" + escHtml(item.stopPrice ?? "—") +
-      "</td><td>" + escHtml(item.outcome) + "</td><td>" + escHtml(item.pnlPoints ?? 0) + "</td></tr>";
+      escHtml(item.finalPrice ?? "—") + "</td><td>" + escHtml(item.outcome) +
+      "</td><td>" + points(item.directionalPoints) + "</td><td>" +
+      points(item.favorableExcursionPoints) + "</td><td>" +
+      points(item.adverseExcursionPoints) + "</td></tr>";
   }).join("");
   const complete = report.sampleComplete;
   return "<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>" +
-    "<title>PARTHAVI 9:21 Opening Test</title><style>" +
-    "body{margin:0;padding:18px;background:#0b080b;color:#f5edf0;font:14px Arial}main{max-width:900px;margin:auto;padding:20px;border:1px solid #73542b;border-radius:16px;background:#1b0d13}" +
+    "<title>PARTHAVI 9:21 to 10:00 Direction Test</title><style>" +
+    "body{margin:0;padding:18px;background:#0b080b;color:#f5edf0;font:14px Arial}main{max-width:1000px;margin:auto;padding:20px;border:1px solid #73542b;border-radius:16px;background:#1b0d13}" +
     "h1,h2{color:#ffdf70}h1{font-size:23px}.muted{color:#cbbbc1;line-height:1.5}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.cell{padding:12px;border:1px solid #60472c;border-radius:10px}.cell small{display:block;color:#cbbbc1}.cell strong{display:block;color:#ffe9a6;font-size:22px;margin-top:6px}" +
     "table{width:100%;border-collapse:collapse;font-size:12px;margin-top:12px}td,th{text-align:left;padding:8px 5px;border-bottom:1px solid #543a42}th{color:#ffdf70}a{color:#ffdf70}@media(max-width:500px){main{padding:13px}table{font-size:10px}td,th{padding:6px 2px}}" +
-    "</style><main><div class='muted'>PARTHAVI · HISTORICAL RESEARCH ONLY</div><h1>9:21 Opening Direction · +30 / −15</h1>" +
+    "</style><main><div class='muted'>PARTHAVI · HISTORICAL RESEARCH ONLY</div><h1>9:21 Opening Direction · 10:00 Follow-through</h1>" +
     "<p class='muted'>Sample: " + escHtml(report.testedSessions) + " / " + escHtml(report.requestedSessions) +
     " complete sessions · " + escHtml(report.firstSession) + " to " + escHtml(report.lastSession) + "</p>" +
     "<h2>" + (complete ? "60-session test complete" : "Insufficient complete sessions") + "</h2>" +
-    "<div class='grid'><div class='cell'><small>Target before stop · resolved outcomes</small><strong>" + pct(report.totals.targetBeforeStopPct) +
-    "</strong></div><div class='cell'><small>Target hits / all signals</small><strong>" + pct(report.totals.targetPctOfAllSignals) +
-    "</strong></div><div class='cell'><small>Target / Stop / Timeout</small><strong>" + report.totals.targetHits + " / " +
-    report.totals.stopLossHits + " / " + report.totals.timeouts + "</strong></div><div class='cell'><small>Signals / Doji no-trades</small><strong>" +
-    report.totals.signals + " / " + report.totals.dojiNoTrade + "</strong></div></div>" +
-    "<p class='muted'>95% Wilson interval for target-before-stop (resolved only): " +
-    (report.totals.targetBeforeStop95CI ? report.totals.targetBeforeStop95CI.lowerPct + "%–" + report.totals.targetBeforeStop95CI.upperPct + "%" : "N/A") +
-    "<br>Underlying NIFTY points only; option premium, fees, spread and slippage are excluded.</p>" +
-    "<h2>Session-by-session results</h2><div style='overflow-x:auto'><table><tr><th>Date</th><th>Direction</th><th>Entry</th><th>Target</th><th>SL</th><th>Outcome</th><th>Points</th></tr>" + rows +
-    "</table></div><p class='muted'>Signal: sixth candle (09:20–09:21 IST). Entry: next candle open at 09:21 IST. Both barriers in one minute are counted as stop-first.</p>" +
-    "<p><a href='/'>Return to NIFTY dashboard</a></p></main></html>";
+    "<div class='grid'><div class='cell'><small>Same direction at 10:00</small><strong>" + report.totals.sameDirectionAt1000 +
+    " / " + report.totals.signals + "</strong></div><div class='cell'><small>Directional accuracy · unchanged excluded</small><strong>" +
+    pct(report.totals.directionalAccuracyPct) + "</strong></div><div class='cell'><small>Opposite / Unchanged at 10:00</small><strong>" +
+    report.totals.oppositeDirectionAt1000 + " / " + report.totals.unchangedAt1000 + "</strong></div><div class='cell'><small>Average direction-adjusted points</small><strong>" +
+    points(report.totals.averageDirectionalPoints) + "</strong></div><div class='cell'><small>Average favorable excursion (MFE)</small><strong>" +
+    points(report.totals.averageFavorableExcursionPoints) + "</strong></div><div class='cell'><small>Average adverse excursion (MAE)</small><strong>" +
+    points(report.totals.averageAdverseExcursionPoints) + "</strong></div></div>" +
+    "<p class='muted'>Signal: 09:20–09:21 candle. Entry: 09:21 candle open. Main result compares the 10:00 close (09:59 candle close) with entry in the signal direction. Stop loss and target are not used. MFE/MAE are range statistics only, not exits. NIFTY underlying index points; option premium, fees, spread and slippage are excluded.</p>" +
+    "<h2>Session-by-session results</h2><div style='overflow-x:auto'><table><tr><th>Date</th><th>Direction</th><th>Entry</th><th>10:00 Close</th><th>Result</th><th>Dir. Pts</th><th>MFE</th><th>MAE</th></tr>" + rows +
+    "</table></div><p><a href='/'>Return to NIFTY dashboard</a></p></main></html>";
 }
 
 app.get("/api/opening-921-backtest", async (req, res) => {
