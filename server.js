@@ -8,6 +8,7 @@ import { buildFootprintRadar } from "./footprintEngine.js";
 import { buildLiquidityIntelligence, recordDepthSample } from "./liquidityEngine.js";
 import { nextFyersTokenExpiryAt, isFyersTokenExpired, isFyersAuthFailure } from "./fyersAuth.js";
 import { nseRegularMarketOpen } from "./marketCalendar.js";
+import { runOpening921Backtest } from "./opening921Backtest.js";
 
 const __dirname=path.dirname(fileURLToPath(import.meta.url));
 const app=express();
@@ -542,5 +543,94 @@ app.get("/api/backtest",async(req,res)=>{
     });
   }
 });
+
+function opening921Page(report) {
+  const pct = value => value == null ? "N/A" : Number(value).toFixed(1) + "%";
+  const escHtml = value => String(value ?? "—").replace(/[&<>"']/g, ch => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  }[ch]));
+  const rows = (report.sessions || []).map(item => {
+    const direction = item.direction === "DOJI" ? "NO TRADE" : item.direction;
+    return "<tr><td>" + escHtml(item.date) + "</td><td>" + escHtml(direction) +
+      "</td><td>" + escHtml(item.entryPrice ?? "—") + "</td><td>" +
+      escHtml(item.targetPrice ?? "—") + "</td><td>" + escHtml(item.stopPrice ?? "—") +
+      "</td><td>" + escHtml(item.outcome) + "</td><td>" + escHtml(item.pnlPoints ?? 0) + "</td></tr>";
+  }).join("");
+  const complete = report.sampleComplete;
+  return "<!doctype html><html lang='en'><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>" +
+    "<title>PARTHAVI 9:21 Opening Test</title><style>" +
+    "body{margin:0;padding:18px;background:#0b080b;color:#f5edf0;font:14px Arial}main{max-width:900px;margin:auto;padding:20px;border:1px solid #73542b;border-radius:16px;background:#1b0d13}" +
+    "h1,h2{color:#ffdf70}h1{font-size:23px}.muted{color:#cbbbc1;line-height:1.5}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.cell{padding:12px;border:1px solid #60472c;border-radius:10px}.cell small{display:block;color:#cbbbc1}.cell strong{display:block;color:#ffe9a6;font-size:22px;margin-top:6px}" +
+    "table{width:100%;border-collapse:collapse;font-size:12px;margin-top:12px}td,th{text-align:left;padding:8px 5px;border-bottom:1px solid #543a42}th{color:#ffdf70}a{color:#ffdf70}@media(max-width:500px){main{padding:13px}table{font-size:10px}td,th{padding:6px 2px}}" +
+    "</style><main><div class='muted'>PARTHAVI · HISTORICAL RESEARCH ONLY</div><h1>9:21 Opening Direction · +30 / −15</h1>" +
+    "<p class='muted'>Sample: " + escHtml(report.testedSessions) + " / " + escHtml(report.requestedSessions) +
+    " complete sessions · " + escHtml(report.firstSession) + " to " + escHtml(report.lastSession) + "</p>" +
+    "<h2>" + (complete ? "60-session test complete" : "Insufficient complete sessions") + "</h2>" +
+    "<div class='grid'><div class='cell'><small>Target before stop · resolved outcomes</small><strong>" + pct(report.totals.targetBeforeStopPct) +
+    "</strong></div><div class='cell'><small>Target hits / all signals</small><strong>" + pct(report.totals.targetPctOfAllSignals) +
+    "</strong></div><div class='cell'><small>Target / Stop / Timeout</small><strong>" + report.totals.targetHits + " / " +
+    report.totals.stopLossHits + " / " + report.totals.timeouts + "</strong></div><div class='cell'><small>Signals / Doji no-trades</small><strong>" +
+    report.totals.signals + " / " + report.totals.dojiNoTrade + "</strong></div></div>" +
+    "<p class='muted'>95% Wilson interval for target-before-stop (resolved only): " +
+    (report.totals.targetBeforeStop95CI ? report.totals.targetBeforeStop95CI.lowerPct + "%–" + report.totals.targetBeforeStop95CI.upperPct + "%" : "N/A") +
+    "<br>Underlying NIFTY points only; option premium, fees, spread and slippage are excluded.</p>" +
+    "<h2>Session-by-session results</h2><div style='overflow-x:auto'><table><tr><th>Date</th><th>Direction</th><th>Entry</th><th>Target</th><th>SL</th><th>Outcome</th><th>Points</th></tr>" + rows +
+    "</table></div><p class='muted'>Signal: sixth candle (09:20–09:21 IST). Entry: next candle open at 09:21 IST. Both barriers in one minute are counted as stop-first.</p>" +
+    "<p><a href='/'>Return to NIFTY dashboard</a></p></main></html>";
+}
+
+app.get("/api/opening-921-backtest", async (req, res) => {
+  noStore(res);
+  if (!requireToken(res)) return;
+  const browserView = req.accepts(["html", "json"]) === "html";
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const history = await cached("opening-921-history", 5 * 60 * 1000, async () => {
+      const data = await fyers("/data/history", {
+        symbol: "NSE:NIFTY50-INDEX",
+        resolution: "1",
+        date_format: "0",
+        range_from: now - 100 * 86400,
+        range_to: now - 60,
+        cont_flag: "1"
+      });
+      if (!Array.isArray(data.candles) || !data.candles.length) {
+        throw new Error("FYERS_OPENING_921_ONE_MINUTE_HISTORY_EMPTY");
+      }
+      return {
+        candles: data.candles,
+        fetchedAt: new Date().toISOString(),
+        firstTimestamp: Number(data.candles[0][0]),
+        lastTimestamp: Number(data.candles.at(-1)[0])
+      };
+    });
+    const report = runOpening921Backtest({
+      candles: history.candles,
+      requestedSessions: 60,
+      requestedCalendarDays: 100
+    });
+    report.fetchedAt = history.fetchedAt;
+    report.rawOneMinuteBars = history.candles.length;
+    report.sourceFirstTimestamp = Number.isFinite(history.firstTimestamp)
+      ? new Date(history.firstTimestamp * 1000).toISOString() : null;
+    report.sourceLastTimestamp = Number.isFinite(history.lastTimestamp)
+      ? new Date(history.lastTimestamp * 1000).toISOString() : null;
+    console.log("[OPENING_921_BACKTEST]", JSON.stringify(report));
+    if (browserView) return res.type("html").send(opening921Page(report));
+    return res.json({ ok: true, report });
+  } catch (error) {
+    const message = String(error.message || error).slice(0, 180);
+    console.log("[OPENING_921_BACKTEST_ERROR]", message);
+    const reconnectRequired = message.startsWith("FYERS_RECONNECT_REQUIRED") || !hasActiveFyersToken();
+    return res.status(reconnectRequired ? 401 : 502).json({
+      ok: false,
+      error: reconnectRequired ? "FYERS_RECONNECT_REQUIRED" : "OPENING_921_BACKTEST_UNAVAILABLE",
+      message: reconnectRequired
+        ? "FYERS access token is expired or invalid. Connect FYERS and complete today's 2FA login again."
+        : message
+    });
+  }
+});
+
 app.get("*",(req,res)=>res.sendFile(path.join(__dirname,"public","index.html")));
 app.listen(PORT,"0.0.0.0",()=>console.log("PARTHAVI NIFTY DIRECTION AI listening on "+PORT));
