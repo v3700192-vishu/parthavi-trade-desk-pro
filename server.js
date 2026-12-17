@@ -581,8 +581,14 @@ function opening921Page(report) {
 
 app.get("/api/opening-921-backtest", async (req, res) => {
   noStore(res);
-  if (!requireToken(res)) return;
   const browserView = req.accepts(["html", "json"]) === "html";
+  if (!hasActiveFyersToken()) {
+    if (browserView) {
+      if (authReady()) return res.status(401).type("html").send(connectRequiredPage());
+      return res.status(503).type("html").send(errorPage("FYERS app credentials are not configured on this Render service."));
+    }
+    return requireToken(res);
+  }
   try {
     const now = Math.floor(Date.now() / 1000);
     const history = await cached("opening-921-history", 5 * 60 * 1000, async () => {
@@ -622,6 +628,12 @@ app.get("/api/opening-921-backtest", async (req, res) => {
     const message = String(error.message || error).slice(0, 180);
     console.log("[OPENING_921_BACKTEST_ERROR]", message);
     const reconnectRequired = message.startsWith("FYERS_RECONNECT_REQUIRED") || !hasActiveFyersToken();
+    if (browserView && reconnectRequired) {
+      return res.status(401).type("html").send(connectRequiredPage());
+    }
+    if (browserView) {
+      return res.status(502).type("html").send(errorPage(message));
+    }
     return res.status(reconnectRequired ? 401 : 502).json({
       ok: false,
       error: reconnectRequired ? "FYERS_RECONNECT_REQUIRED" : "OPENING_921_BACKTEST_UNAVAILABLE",
