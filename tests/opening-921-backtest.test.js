@@ -27,7 +27,7 @@ function makeSession(date, { direction = "BULLISH", outcome = "TIMEOUT" } = {}) 
         h = 131; l = 84;
       }
     }
-    rows.push([base + minute * 60, o, h, l, c, 1000]);
+    rows.push([base + offset * 60, o, h, l, c, 1000]);
   }
   return rows;
 }
