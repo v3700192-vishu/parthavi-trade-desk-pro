@@ -9,6 +9,7 @@ import { buildLiquidityIntelligence, recordDepthSample } from "./liquidityEngine
 import { nextFyersTokenExpiryAt, isFyersTokenExpired, isFyersAuthFailure } from "./fyersAuth.js";
 import { nseRegularMarketOpen } from "./marketCalendar.js";
 import { runOpening921Backtest } from "./opening921Backtest.js";
+import { runOpeningRangeRetestBacktest } from "./openingRangeRetestBacktest.js";
 
 const __dirname=path.dirname(fileURLToPath(import.meta.url));
 const app=express();
@@ -639,6 +640,58 @@ app.get("/api/opening-921-backtest", async (req, res) => {
     return res.status(reconnectRequired ? 401 : 502).json({
       ok: false,
       error: reconnectRequired ? "FYERS_RECONNECT_REQUIRED" : "OPENING_921_BACKTEST_UNAVAILABLE",
+      message: reconnectRequired
+        ? "FYERS access token is expired or invalid. Connect FYERS and complete today's 2FA login again."
+        : message
+    });
+  }
+});
+
+
+app.get("/api/orb-retest-backtest", async (req, res) => {
+  noStore(res);
+  if (!hasActiveFyersToken()) return requireToken(res);
+  try {
+    const now = Math.floor(Date.now() / 1000);
+    const history = await cached("orb-retest-history", 5 * 60 * 1000, async () => {
+      const data = await fyers("/data/history", {
+        symbol: "NSE:NIFTY50-INDEX",
+        resolution: "1",
+        date_format: "0",
+        range_from: now - 100 * 86400,
+        range_to: now - 60,
+        cont_flag: "1"
+      });
+      if (!Array.isArray(data.candles) || !data.candles.length) {
+        throw new Error("FYERS_ORB_RETEST_ONE_MINUTE_HISTORY_EMPTY");
+      }
+      return {
+        candles: data.candles,
+        fetchedAt: new Date().toISOString(),
+        firstTimestamp: Number(data.candles[0][0]),
+        lastTimestamp: Number(data.candles.at(-1)[0])
+      };
+    });
+    const report = runOpeningRangeRetestBacktest({
+      candles: history.candles,
+      requestedSessions: 60,
+      requestedCalendarDays: 100
+    });
+    report.fetchedAt = history.fetchedAt;
+    report.rawOneMinuteBars = history.candles.length;
+    report.sourceFirstTimestamp = Number.isFinite(history.firstTimestamp)
+      ? new Date(history.firstTimestamp * 1000).toISOString() : null;
+    report.sourceLastTimestamp = Number.isFinite(history.lastTimestamp)
+      ? new Date(history.lastTimestamp * 1000).toISOString() : null;
+    console.log("[ORB_RETEST_BACKTEST]", JSON.stringify(report));
+    return res.json({ ok: true, report });
+  } catch (error) {
+    const message = String(error.message || error).slice(0, 180);
+    console.log("[ORB_RETEST_BACKTEST_ERROR]", message);
+    const reconnectRequired = message.startsWith("FYERS_RECONNECT_REQUIRED") || !hasActiveFyersToken();
+    return res.status(reconnectRequired ? 401 : 502).json({
+      ok: false,
+      error: reconnectRequired ? "FYERS_RECONNECT_REQUIRED" : "ORB_RETEST_BACKTEST_UNAVAILABLE",
       message: reconnectRequired
         ? "FYERS access token is expired or invalid. Connect FYERS and complete today's 2FA login again."
         : message
