@@ -47,116 +47,78 @@ function normalizeOneMinuteCandles(rows, nowSeconds = Date.now() / 1000) {
   return [...byTimestamp.values()].sort((a, b) => a.t - b.t);
 }
 
-function wilsonInterval(hits, count) {
-  if (!count) return null;
-  const z = 1.96;
-  const p = hits / count;
-  const denominator = 1 + z * z / count;
-  const center = (p + z * z / (2 * count)) / denominator;
-  const half = z * Math.sqrt((p * (1 - p) + z * z / (4 * count)) / count) / denominator;
-  return {
-    lowerPct: Number((Math.max(0, center - half) * 100).toFixed(1)),
-    upperPct: Number((Math.min(1, center + half) * 100).toFixed(1))
-  };
-}
-
 function timeLabel(minuteOfDay) {
   const hour = Math.floor(minuteOfDay / 60);
   const minute = minuteOfDay % 60;
   return String(hour).padStart(2, "0") + ":" + String(minute).padStart(2, "0");
 }
 
+function round2(value) {
+  return Number(value.toFixed(2));
+}
+
 function evaluatePath(bars, direction) {
   const entryBar = bars.find(bar => bar.minuteOfDay === 9 * 60 + 21);
-  if (!entryBar) throw new Error("OPENING_921_ENTRY_CANDLE_MISSING");
-  const entryPrice = entryBar.candle.o;
-  const targetPrice = entryPrice + direction * 30;
-  const stopPrice = entryPrice - direction * 15;
-
-  for (const bar of bars) {
-    if (bar.minuteOfDay < 9 * 60 + 21 || bar.minuteOfDay >= 10 * 60) continue;
-    const candle = bar.candle;
-    let outcome = null;
-    let exitPrice = null;
-    let ambiguous = false;
-
-    // Opening gaps are evaluated before the candle's high/low range.
-    if (direction === 1 && candle.o <= stopPrice) {
-      outcome = "STOP_LOSS";
-      exitPrice = candle.o;
-    } else if (direction === 1 && candle.o >= targetPrice) {
-      outcome = "TARGET";
-      exitPrice = candle.o;
-    } else if (direction === -1 && candle.o >= stopPrice) {
-      outcome = "STOP_LOSS";
-      exitPrice = candle.o;
-    } else if (direction === -1 && candle.o <= targetPrice) {
-      outcome = "TARGET";
-      exitPrice = candle.o;
-    } else {
-      const targetTouched = direction === 1 ? candle.h >= targetPrice : candle.l <= targetPrice;
-      const stopTouched = direction === 1 ? candle.l <= stopPrice : candle.h >= stopPrice;
-      if (targetTouched && stopTouched) {
-        outcome = "STOP_LOSS";
-        exitPrice = stopPrice;
-        ambiguous = true;
-      } else if (stopTouched) {
-        outcome = "STOP_LOSS";
-        exitPrice = stopPrice;
-      } else if (targetTouched) {
-        outcome = "TARGET";
-        exitPrice = targetPrice;
-      }
-    }
-
-    if (outcome) {
-      return {
-        outcome,
-        entryPrice,
-        targetPrice,
-        stopPrice,
-        exitPrice: Number(exitPrice.toFixed(2)),
-        exitBarStart: timeLabel(bar.minuteOfDay),
-        pnlPoints: Number((direction * (exitPrice - entryPrice)).toFixed(2)),
-        ambiguous
-      };
-    }
-  }
-
   const finalBar = bars.find(bar => bar.minuteOfDay === 9 * 60 + 59);
-  const exitPrice = finalBar.candle.c;
+  if (!entryBar || !finalBar) throw new Error("OPENING_921_ENTRY_OR_1000_CANDLE_MISSING");
+
+  const entryPrice = entryBar.candle.o;
+  const finalPrice = finalBar.candle.c;
+  const evaluationBars = bars.filter(bar =>
+    bar.minuteOfDay >= 9 * 60 + 21 && bar.minuteOfDay < 10 * 60
+  );
+  const highestPrice = Math.max(...evaluationBars.map(bar => bar.candle.h));
+  const lowestPrice = Math.min(...evaluationBars.map(bar => bar.candle.l));
+  const directionalPoints = round2(direction * (finalPrice - entryPrice));
+  const outcome = directionalPoints > 0
+    ? "SAME_DIRECTION"
+    : directionalPoints < 0
+      ? "OPPOSITE_DIRECTION"
+      : "UNCHANGED";
+
+  const favorableExcursionPoints = direction === 1
+    ? Math.max(0, highestPrice - entryPrice)
+    : Math.max(0, entryPrice - lowestPrice);
+  const adverseExcursionPoints = direction === 1
+    ? Math.max(0, entryPrice - lowestPrice)
+    : Math.max(0, highestPrice - entryPrice);
+
   return {
-    outcome: "TIMEOUT",
-    entryPrice,
-    targetPrice,
-    stopPrice,
-    exitPrice: Number(exitPrice.toFixed(2)),
-    exitBarStart: "09:59",
-    exitTime: "10:00",
-    pnlPoints: Number((direction * (exitPrice - entryPrice)).toFixed(2)),
-    ambiguous: false
+    outcome,
+    entryPrice: round2(entryPrice),
+    finalPrice: round2(finalPrice),
+    finalCandleStart: "09:59",
+    finalTime: "10:00",
+    directionalPoints,
+    favorableExcursionPoints: round2(favorableExcursionPoints),
+    adverseExcursionPoints: round2(adverseExcursionPoints),
+    highestPrice: round2(highestPrice),
+    lowestPrice: round2(lowestPrice)
   };
 }
 
 function summarize(records) {
   const signals = records.filter(record => record.direction !== "DOJI");
-  const targetHits = signals.filter(record => record.outcome === "TARGET").length;
-  const stopHits = signals.filter(record => record.outcome === "STOP_LOSS").length;
-  const timeouts = signals.filter(record => record.outcome === "TIMEOUT").length;
-  const resolved = targetHits + stopHits;
-  const grossPoints = signals.reduce((sum, record) => sum + record.pnlPoints, 0);
+  const sameDirection = signals.filter(record => record.outcome === "SAME_DIRECTION").length;
+  const oppositeDirection = signals.filter(record => record.outcome === "OPPOSITE_DIRECTION").length;
+  const unchanged = signals.filter(record => record.outcome === "UNCHANGED").length;
+  const decisive = sameDirection + oppositeDirection;
+  const sum = key => signals.reduce((total, record) => total + Number(record[key] || 0), 0);
   return {
     sessions: records.length,
     signals: signals.length,
     dojiNoTrade: records.length - signals.length,
-    targetHits,
-    stopLossHits: stopHits,
-    timeouts,
-    targetBeforeStopPct: resolved ? Number((targetHits / resolved * 100).toFixed(1)) : null,
-    targetBeforeStop95CI: wilsonInterval(targetHits, resolved),
-    targetPctOfAllSignals: signals.length ? Number((targetHits / signals.length * 100).toFixed(1)) : null,
-    grossUnderlyingPoints: Number(grossPoints.toFixed(2)),
-    averageGrossPointsPerSignal: signals.length ? Number((grossPoints / signals.length).toFixed(2)) : null
+    sameDirectionAt1000: sameDirection,
+    oppositeDirectionAt1000: oppositeDirection,
+    unchangedAt1000: unchanged,
+    directionalAccuracyPct: decisive ? Number((sameDirection / decisive * 100).toFixed(1)) : null,
+    sameDirectionPctOfAllSignals: signals.length
+      ? Number((sameDirection / signals.length * 100).toFixed(1)) : null,
+    averageDirectionalPoints: signals.length ? round2(sum("directionalPoints") / signals.length) : null,
+    averageFavorableExcursionPoints: signals.length
+      ? round2(sum("favorableExcursionPoints") / signals.length) : null,
+    averageAdverseExcursionPoints: signals.length
+      ? round2(sum("adverseExcursionPoints") / signals.length) : null
   };
 }
 
@@ -193,7 +155,7 @@ export function runOpening921Backtest({
     }
     if (!complete || bars.length !== 45) continue;
 
-    // Five completed candles cover 09:15–09:20. The sixth candle is 09:20–09:21.
+    // The 09:20–09:21 candle sets the direction; entry is the 09:21 candle open.
     const sixthCandle = minuteMap.get(9 * 60 + 20);
     let direction = "DOJI";
     if (sixthCandle.c > sixthCandle.o) direction = "BULLISH";
@@ -211,7 +173,13 @@ export function runOpening921Backtest({
       }
     };
     if (direction === "DOJI") {
-      completeSessions.push({ ...baseRecord, outcome: "NO_TRADE", pnlPoints: 0 });
+      completeSessions.push({
+        ...baseRecord,
+        outcome: "NO_TRADE",
+        directionalPoints: 0,
+        favorableExcursionPoints: 0,
+        adverseExcursionPoints: 0
+      });
       continue;
     }
     const path = evaluatePath(bars, direction === "BULLISH" ? 1 : -1);
@@ -235,15 +203,13 @@ export function runOpening921Backtest({
     lastSession: testedSessions.at(-1)?.date ?? null,
     dataSource: "FYERS API v3 · NIFTY 50 index · 1-minute historical candles",
     rules: {
-      openingWindow: "First five 1-minute candles: 09:15–09:20 IST",
-      signalCandle: "Sixth 1-minute candle: 09:20–09:21 IST; bullish close = BUY, bearish close = SELL, doji = NO TRADE",
+      signalCandle: "09:20–09:21 IST; bullish close = BULLISH, bearish close = BEARISH, doji = NO TRADE",
       entry: "Open of the next candle at 09:21 IST",
-      targetPoints: 30,
-      stopLossPoints: 15,
-      exitDeadline: "10:00 IST",
       evaluationWindow: "09:21–10:00 IST",
-      sameCandleBothTouched: "STOP_LOSS first (conservative)",
-      openingGap: "If a candle opens beyond a barrier, classify at its open price",
+      primaryDecision: "Compare the 10:00 IST close with the 09:21 entry price in the signal direction",
+      stopLoss: "Not used",
+      target: "Not used",
+      intradayRange: "High/low are used only to calculate favorable/adverse excursion, not to exit the test",
       instrument: "NIFTY 50 underlying index points; not option-premium P&L"
     },
     totals,
