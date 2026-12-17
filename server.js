@@ -28,6 +28,9 @@ let tokenExpiresAt=0;
 let lastError=null;
 const authStates=new Map();
 const cache=new Map();
+const inFlightCache=new Map();
+let cacheGeneration=0;
+let openingHistoryCooldownUntil=0;
 const optionOiSnapshots=[];
 const depthHistory=[];
 
@@ -38,6 +41,7 @@ function clearFyersToken(reason=null){
   tokenCreatedAt=0;
   tokenExpiresAt=0;
   cache.clear();
+  cacheGeneration += 1;
   optionOiSnapshots.length=0;
   depthHistory.length=0;
   if(reason)lastError=reason;
@@ -70,7 +74,12 @@ function fyersRequestError(response,body){
     clearFyersToken("FYERS_AUTH_REJECTED");
     return new Error("FYERS_RECONNECT_REQUIRED: "+detail);
   }
-  return new Error("FYERS_API_"+(body?.code||response.status)+": "+detail);
+  const error=new Error("FYERS_API_"+(body?.code||response.status)+": "+detail);
+  const retryAfterMs=Number(response.headers?.get("x-retry-after-ms"));
+  const retryAfterSeconds=Number(response.headers?.get("retry-after"));
+  if(Number.isFinite(retryAfterMs)&&retryAfterMs>0)error.retryAfterMs=retryAfterMs;
+  else if(Number.isFinite(retryAfterSeconds)&&retryAfterSeconds>0)error.retryAfterMs=retryAfterSeconds*1000;
+  return error;
 }
 async function fyers(pathname,params={}){
   if(!hasActiveFyersToken())throw new Error("FYERS_RECONNECT_REQUIRED");
@@ -100,11 +109,19 @@ function pickQuote(payload,symbol){
   return {...v,tt:Number(v.tt||0),symbol};
 }
 async function cached(key,ttl,fn){
+  const now=Date.now();
   const old=cache.get(key);
-  if(old&&Date.now()-old.at<ttl)return old.value;
-  const value=await fn();
-  cache.set(key,{at:Date.now(),value});
-  return value;
+  if(old&&now-old.at<ttl)return old.value;
+  const generation=cacheGeneration;
+  const flightKey=generation+":"+key;
+  const pending=inFlightCache.get(flightKey);
+  if(pending)return pending;
+  const request=Promise.resolve().then(fn).then(value=>{
+    if(cacheGeneration===generation)cache.set(key,{at:Date.now(),value});
+    return value;
+  }).finally(()=>inFlightCache.delete(flightKey));
+  inFlightCache.set(flightKey,request);
+  return request;
 }
 async function getQuotes(){
   return cached("quotes",4000,async()=>{
@@ -247,6 +264,45 @@ async function getBacktestHistory(symbol){
       }
     }
     throw lastError||new Error("FYERS_BACKTEST_HISTORY_UNAVAILABLE");
+  });
+}
+
+function isFyersRateLimitMessage(message){
+  return /FYERS_API_(?:1015|-?429)|too many requests|rate limit exceeded|FYERS_HISTORY_RATE_LIMIT_COOLDOWN/i.test(String(message||""));
+}
+async function getOpeningOneMinuteBacktestHistory(){
+  return cached("nifty-opening-1m-100d-history",5*60*1000,async()=>{
+    if(Date.now()<openingHistoryCooldownUntil){
+      const waitSeconds=Math.ceil((openingHistoryCooldownUntil-Date.now())/1000);
+      throw new Error("FYERS_HISTORY_RATE_LIMIT_COOLDOWN: retry in "+waitSeconds+"s");
+    }
+    const now=Math.floor(Date.now()/1000);
+    try{
+      const data=await fyers("/data/history",{
+        symbol:"NSE:NIFTY50-INDEX",resolution:"1",date_format:"0",
+        range_from:now-100*86400,range_to:now-60,cont_flag:"1"
+      });
+      if(!Array.isArray(data.candles)||!data.candles.length){
+        throw new Error("FYERS_OPENING_ONE_MINUTE_HISTORY_EMPTY");
+      }
+      return {
+        candles:data.candles,
+        fetchedAt:new Date().toISOString(),
+        firstTimestamp:Number(data.candles[0][0]),
+        lastTimestamp:Number(data.candles.at(-1)[0])
+      };
+    }catch(error){
+      const message=String(error.message||error);
+      if(isFyersRateLimitMessage(message)&&!message.includes("FYERS_HISTORY_RATE_LIMIT_COOLDOWN")){
+        const requestedWait=Number(error.retryAfterMs);
+        const cooldownMs=Number.isFinite(requestedWait)&&requestedWait>0
+          ?Math.min(requestedWait,60*60*1000):60*1000;
+        openingHistoryCooldownUntil=Date.now()+cooldownMs;
+        throw new Error("FYERS_HISTORY_RATE_LIMIT_COOLDOWN: retry in "+
+          Math.ceil(cooldownMs/1000)+"s; "+message);
+      }
+      throw error;
+    }
   });
 }
 function istClock(now=new Date()){
@@ -593,26 +649,7 @@ app.get("/api/opening-921-backtest", async (req, res) => {
     return requireToken(res);
   }
   try {
-    const now = Math.floor(Date.now() / 1000);
-    const history = await cached("opening-921-history", 5 * 60 * 1000, async () => {
-      const data = await fyers("/data/history", {
-        symbol: "NSE:NIFTY50-INDEX",
-        resolution: "1",
-        date_format: "0",
-        range_from: now - 100 * 86400,
-        range_to: now - 60,
-        cont_flag: "1"
-      });
-      if (!Array.isArray(data.candles) || !data.candles.length) {
-        throw new Error("FYERS_OPENING_921_ONE_MINUTE_HISTORY_EMPTY");
-      }
-      return {
-        candles: data.candles,
-        fetchedAt: new Date().toISOString(),
-        firstTimestamp: Number(data.candles[0][0]),
-        lastTimestamp: Number(data.candles.at(-1)[0])
-      };
-    });
+    const history = await getOpeningOneMinuteBacktestHistory();
     const report = runOpening921Backtest({
       candles: history.candles,
       requestedSessions: 60,
@@ -631,13 +668,14 @@ app.get("/api/opening-921-backtest", async (req, res) => {
     const message = String(error.message || error).slice(0, 180);
     console.log("[OPENING_921_BACKTEST_ERROR]", message);
     const reconnectRequired = message.startsWith("FYERS_RECONNECT_REQUIRED") || !hasActiveFyersToken();
+    const rateLimited = isFyersRateLimitMessage(message);
     if (browserView && reconnectRequired) {
       return res.status(401).type("html").send(connectRequiredPage());
     }
     if (browserView) {
-      return res.status(502).type("html").send(errorPage(message));
+      return res.status(rateLimited ? 429 : 502).type("html").send(errorPage(message));
     }
-    return res.status(reconnectRequired ? 401 : 502).json({
+    return res.status(reconnectRequired ? 401 : rateLimited ? 429 : 502).json({
       ok: false,
       error: reconnectRequired ? "FYERS_RECONNECT_REQUIRED" : "OPENING_921_BACKTEST_UNAVAILABLE",
       message: reconnectRequired
@@ -652,26 +690,7 @@ app.get("/api/orb-retest-backtest", async (req, res) => {
   noStore(res);
   if (!hasActiveFyersToken()) return requireToken(res);
   try {
-    const now = Math.floor(Date.now() / 1000);
-    const history = await cached("orb-retest-history", 5 * 60 * 1000, async () => {
-      const data = await fyers("/data/history", {
-        symbol: "NSE:NIFTY50-INDEX",
-        resolution: "1",
-        date_format: "0",
-        range_from: now - 100 * 86400,
-        range_to: now - 60,
-        cont_flag: "1"
-      });
-      if (!Array.isArray(data.candles) || !data.candles.length) {
-        throw new Error("FYERS_ORB_RETEST_ONE_MINUTE_HISTORY_EMPTY");
-      }
-      return {
-        candles: data.candles,
-        fetchedAt: new Date().toISOString(),
-        firstTimestamp: Number(data.candles[0][0]),
-        lastTimestamp: Number(data.candles.at(-1)[0])
-      };
-    });
+    const history = await getOpeningOneMinuteBacktestHistory();
     const report = runOpeningRangeRetestBacktest({
       candles: history.candles,
       requestedSessions: 60,
@@ -689,7 +708,8 @@ app.get("/api/orb-retest-backtest", async (req, res) => {
     const message = String(error.message || error).slice(0, 180);
     console.log("[ORB_RETEST_BACKTEST_ERROR]", message);
     const reconnectRequired = message.startsWith("FYERS_RECONNECT_REQUIRED") || !hasActiveFyersToken();
-    return res.status(reconnectRequired ? 401 : 502).json({
+    const rateLimited = isFyersRateLimitMessage(message);
+    return res.status(reconnectRequired ? 401 : rateLimited ? 429 : 502).json({
       ok: false,
       error: reconnectRequired ? "FYERS_RECONNECT_REQUIRED" : "ORB_RETEST_BACKTEST_UNAVAILABLE",
       message: reconnectRequired
