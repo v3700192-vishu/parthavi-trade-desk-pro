@@ -1,0 +1,176 @@
+'use strict';
+
+const express = require('express');
+const crypto = require('crypto');
+const path = require('path');
+const FyersAPI = require('fyers-api-v3').fyersModel;
+const DataSocket = require('fyers-api-v3').fyersDataSocket;
+const { analyse } = require('./src/engine');
+
+const app = express();
+const PORT = Number(process.env.PORT || 10000);
+const MASTER_URL = 'https://public.fyers.in/sym_details/MCX_COM_sym_master.json';
+app.disable('x-powered-by');
+app.use(express.json({ limit: '32kb' }));
+app.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
+app.use(express.static(path.join(__dirname, 'public')));
+
+const runtime = {
+  token: null, api: null, socket: null, socketConnected: false,
+  lastTickAt: null, lastError: null, universe: [], ticks: {},
+  pendingStates: new Map()
+};
+
+function envReady() {
+  return Boolean(process.env.FYERS_APP_ID && process.env.FYERS_SECRET_KEY && process.env.FYERS_REDIRECT_URI);
+}
+function safeError(error) {
+  const message = error && error.message ? String(error.message) : 'Unknown provider error';
+  return message.replace(/eyJ[a-zA-Z0-9._-]{20,}/g, '[redacted]').slice(0, 220);
+}
+function makeFyers() {
+  const client = new FyersAPI({ path:'/tmp/parthavi-commodity-ai', enableLogging:false });
+  client.setAppId(process.env.FYERS_APP_ID);
+  client.setRedirectUrl(process.env.FYERS_REDIRECT_URI);
+  if (runtime.token) client.setAccessToken(runtime.token);
+  return client;
+}
+function expiryMillis(row) {
+  const value = row.expiryDate ?? row.expiry ?? row.expiry_date ?? row.expiry_timestamp ?? null;
+  if (value === null || value === undefined || value === '') return Number.MAX_SAFE_INTEGER;
+  const n = Number(value);
+  if (Number.isFinite(n) && n > 1000000000) return n > 100000000000 ? n : n * 1000;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : Number.MAX_SAFE_INTEGER;
+}
+
+async function loadUniverse() {
+  const response = await fetch(MASTER_URL, { headers:{'User-Agent':'PARTHAVI-Commodity-AI'} });
+  if (!response.ok) throw new Error('MCX Symbol Master HTTP ' + response.status);
+  const master = await response.json();
+  const rows = Object.entries(master).map(([symbol, data]) => ({ symbol, data:data || {} }));
+  const wanted = [
+    {id:'GOLD',name:'Gold',pattern:/(^|:)GOLD(?!M)/i},
+    {id:'SILVER',name:'Silver',pattern:/(^|:)SILVER(?!M)/i},
+    {id:'CRUDEOIL',name:'Crude Oil',pattern:/(^|:)CRUDEOIL(?!M)/i},
+    {id:'NATURALGAS',name:'Natural Gas',pattern:/(^|:)NATURALGAS(?!M)/i}
+  ];
+  runtime.universe = wanted.map((item) => {
+    const list = rows.filter((row) => item.pattern.test(row.symbol))
+      .filter((row) => /FUT/i.test(row.symbol))
+      .filter((row) => !/(CE|PE|OPT)$/i.test(row.symbol))
+      .filter((row) => row.data.tradeStatus === undefined || String(row.data.tradeStatus) === '1')
+      .filter((row) => expiryMillis(row.data) >= Date.now())
+      .sort((a,b) => expiryMillis(a.data) - expiryMillis(b.data));
+    const chosen = list[0];
+    if (!chosen) return {id:item.id,name:item.name,available:false,symbol:null,expiry:null,lotSize:null,tickSize:null};
+    const d = chosen.data, exp = expiryMillis(d);
+    return {
+      id:item.id,name:item.name,available:true,symbol:chosen.symbol,
+      expiry:exp === Number.MAX_SAFE_INTEGER ? null : new Date(exp).toISOString(),
+      lotSize:d.minLotSize || null,tickSize:d.tickSize || null
+    };
+  });
+  return runtime.universe;
+}
+function connectDataSocket() {
+  if (!runtime.token || !process.env.FYERS_APP_ID) return;
+  try {
+    if (runtime.socket && typeof runtime.socket.close === 'function') {
+      try { runtime.socket.close(); } catch (_) {}
+    }
+    const socket = DataSocket.getInstance(process.env.FYERS_APP_ID + ':' + runtime.token, '/tmp/parthavi-commodity-ai');
+    runtime.socket = socket;
+    socket.on('connect', () => {
+      runtime.socketConnected = true; runtime.lastError = null;
+      const symbols = runtime.universe.filter((x) => x.available).map((x) => x.symbol);
+      if (symbols.length) socket.subscribe(symbols);
+    });
+    socket.on('message', (message) => {
+      runtime.lastTickAt = new Date().toISOString();
+      const messages = Array.isArray(message) ? message : [message];
+      for (const item of messages) {
+        if (!item || typeof item !== 'object') continue;
+        const symbol = item.symbol || item.n || item.ticker || item.name;
+        if (symbol) runtime.ticks[symbol] = {...item,receivedAt:runtime.lastTickAt};
+      }
+    });
+    socket.on('error', (error) => { runtime.lastError = safeError(error); });
+    socket.on('close', () => { runtime.socketConnected = false; });
+    socket.connect();
+    if (typeof socket.autoreconnect === 'function') socket.autoreconnect();
+  } catch (error) {
+    runtime.socketConnected = false; runtime.lastError = safeError(error);
+  }
+}
+function statusPayload() {
+  return {
+    service:'PARTHAVI COMMODITY AI', serviceState:'ONLINE',
+    fyersConfigured:envReady(), fyersConnected:Boolean(runtime.token),
+    marketDataConnected:runtime.socketConnected,lastTickAt:runtime.lastTickAt,
+    lastError:runtime.lastError, tokenMode:'daily-2FA-login',
+    commodities:runtime.universe,
+    sources:{
+      fyersLive:!envReady()?'CREDENTIALS_REQUIRED':(runtime.socketConnected?'CONNECTED':(runtime.token?'CONNECTING':'LOGIN_REQUIRED')),
+      mcxSymbolMaster:runtime.universe.length?'LOADED':'NOT_LOADED',
+      technicalAnalysis:runtime.token?'READY_FOR_MARKET_DATA':'WAITING_FOR_FYERS',
+      derivativesOI:'NOT_CONNECTED',internationalMarkets:'NOT_CONNECTED',
+      currencyAndRates:'NOT_CONNECTED',globalNews:'NOT_CONNECTED',
+      inventoryAndSupply:'NOT_CONNECTED',calibratedBacktest:'PENDING'
+    }
+  };
+}
+
+app.get('/api/health',(req,res)=>res.json({ok:true,service:'parthavi-commodity-ai',timestamp:new Date().toISOString()}));
+app.get('/api/status',(req,res)=>res.json(statusPayload()));
+app.get('/api/universe',async(req,res)=>{
+  try { if (!runtime.universe.length) await loadUniverse(); res.json({ok:true,instruments:runtime.universe}); }
+  catch(error) { res.status(502).json({ok:false,message:safeError(error),instruments:runtime.universe}); }
+});
+app.get('/api/fyers/login',(req,res)=>{
+  if (!envReady()) return res.status(503).send('FYERS setup incomplete. Add FYERS_APP_ID, FYERS_SECRET_KEY and FYERS_REDIRECT_URI in Render Environment.');
+  try {
+    const state=crypto.randomBytes(24).toString('hex');
+    runtime.pendingStates.set(state,Date.now()+10*60*1000);
+    const authUrl=new URL(makeFyers().generateAuthCode());
+    authUrl.searchParams.set('state',state);
+    res.redirect(authUrl.toString());
+  } catch(error) { runtime.lastError=safeError(error); res.status(500).send('Unable to start FYERS login. Check the API app and redirect URI settings.'); }
+});
+app.get('/api/fyers/callback',async(req,res)=>{
+  const state=String(req.query.state||''), expiry=runtime.pendingStates.get(state);
+  runtime.pendingStates.delete(state);
+  if (!state || !expiry || expiry<Date.now()) return res.status(400).send('FYERS login state invalid or expired. Return to the dashboard and press Connect FYERS again.');
+  const authCode=String(req.query.auth_code||'');
+  if (!authCode) return res.status(400).send('FYERS did not return an auth_code. Please retry login.');
+  try {
+    const result=await makeFyers().generate_access_token({secret_key:process.env.FYERS_SECRET_KEY,auth_code:authCode});
+    const token=result && (result.access_token || (result.data && result.data.access_token));
+    if (!token) { runtime.lastError='FYERS token exchange returned no access token'; return res.status(502).send('FYERS did not return an access token. Check API app configuration and retry.'); }
+    runtime.token=token; runtime.api=makeFyers();
+    try { await loadUniverse(); } catch(error) { runtime.lastError=safeError(error); }
+    connectDataSocket();
+    res.redirect('/?fyers=connected');
+  } catch(error) { runtime.lastError=safeError(error); res.status(502).send('FYERS authentication failed. Retry the daily login and 2FA.'); }
+});
+app.get('/api/analyze/:id',async(req,res)=>{
+  if (!runtime.token || !runtime.api) return res.status(401).json({ok:false,decision:'WAIT',message:'Connect FYERS with today’s 2FA login before analysis.'});
+  const instrument=runtime.universe.find((x)=>x.id===String(req.params.id).toUpperCase());
+  if (!instrument || !instrument.available) return res.status(404).json({ok:false,decision:'WAIT',message:'No active MCX futures contract was found in the latest FYERS Symbol Master.'});
+  try {
+    const now=Math.floor(Date.now()/1000),from=now-30*24*60*60;
+    const intervals=['5','15','30','60'];
+    const history=await Promise.all(intervals.map(async(resolution)=>{
+      const result=await runtime.api.getHistory({
+        symbol:instrument.symbol,resolution,date_format:'0',
+        range_from:String(from),range_to:String(now),cont_flag:'1'
+      });
+      return [resolution,(result && result.s==='ok' && Array.isArray(result.candles))?result.candles:[]];
+    }));
+    const quote=await runtime.api.getQuotes([instrument.symbol]);
+    const ltp=quote && Array.isArray(quote.d) && quote.d[0] && quote.d[0].v ? Number(quote.d[0].v.lp) : null;
+    res.json({ok:true,instrument,ltp:Number.isFinite(ltp)?ltp:null,analysis:analyse(Object.fromEntries(history),ltp),updatedAt:new Date().toISOString()});
+  } catch(error) { runtime.lastError=safeError(error); res.status(502).json({ok:false,decision:'WAIT',message:'Market-data request failed: '+safeError(error)}); }
+});
+app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
+app.listen(PORT,'0.0.0.0',()=>console.log('PARTHAVI COMMODITY AI listening on '+PORT));
