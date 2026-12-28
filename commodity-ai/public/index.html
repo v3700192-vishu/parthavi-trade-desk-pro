@@ -261,9 +261,13 @@ function clearAnalysis(){
 function renderAnalysis(payload){
   const a=payload.analysis||{};latestAnalysis=a;
   const current=instrument();
-  setText('decisionText','WAIT');
-  setText('decisionTag','SOURCE CHECK PENDING');
-  setText('decisionDesc','Technical candidate: '+(a.technicalCandidate||'WAIT')+'. Final direction remains WAIT until every required source is verified.');
+  const decision=a.finalDecision||'WAIT';
+  setText('decisionText',decision);
+  setText('decisionTag',decision==='WAIT'?'WAIT / INSUFFICIENT AGREEMENT':decision==='MIXED'?'MIXED / CONFLICTING TIMEFRAMES':'TECHNICAL CONSENSUS');
+  setText('decisionDesc',decision==='BULLISH'||decision==='BEARISH'
+    ? decision+' technical consensus: all four timeframes (5M, 15M, 30M and 1H) agree. This is a technical-only research signal; macro/news/OI/supply checks are not connected and probability is not calibrated.'
+    : decision==='MIXED'?'Timeframes conflict. Wait for alignment; no directional call.'
+    :'Insufficient valid timeframe data or no full agreement. WAIT; no directional call.');
   setText('candidate',a.technicalCandidate||'WAIT');
   setText('probability','NOT CALIBRATED');
   const t=a.timeframes||{};
