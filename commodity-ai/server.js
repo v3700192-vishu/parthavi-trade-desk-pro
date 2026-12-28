@@ -6,6 +6,7 @@ const path = require('path');
 const FyersAPI = require('fyers-api-v3').fyersModel;
 const DataSocket = require('fyers-api-v3').fyersDataSocket;
 const { analyse } = require('./src/engine');
+const { getIntelligence } = require('./src/intelligence');
 
 const app = express();
 const PORT = Number(process.env.PORT || 10000);
@@ -165,6 +166,16 @@ app.get('/api/quotes',async(req,res)=>{
     res.status(502).json({ok:false,live:runtime.socketConnected,quotes:[],message:safeError(error)});
   }
 });
+app.get('/api/intelligence/:id',async(req,res)=>{
+  const id=String(req.params.id).toUpperCase();
+  if (!['GOLD','SILVER','CRUDEOIL'].includes(id)) return res.status(404).json({ok:false,message:'Unsupported commodity.'});
+  try {
+    const intelligence=await getIntelligence(id);
+    res.json({ok:true,intelligence});
+  } catch(error) {
+    res.status(502).json({ok:false,message:'News/global intelligence unavailable: '+safeError(error)});
+  }
+});
 app.get('/api/depth/:id',async(req,res)=>{
   if (!runtime.token || !runtime.api) return res.status(401).json({ok:false,message:'Connect FYERS first.'});
   const instrument=runtime.universe.find((x)=>x.id===String(req.params.id).toUpperCase());
@@ -193,7 +204,49 @@ app.get('/api/analyze/:id',async(req,res)=>{
     }));
     const quote=await runtime.api.getQuotes([instrument.symbol]);
     const ltp=quote && Array.isArray(quote.d) && quote.d[0] && quote.d[0].v ? Number(quote.d[0].v.lp) : null;
-    res.json({ok:true,instrument,ltp:Number.isFinite(ltp)?ltp:null,analysis:analyse(Object.fromEntries(history),ltp),updatedAt:new Date().toISOString()});
+    const analysis=analyse(Object.fromEntries(history),ltp);
+    let intelligence=null;
+    try {
+      intelligence=await getIntelligence(instrument.id);
+      analysis.externalConfirmation={
+        newsFeed:intelligence.newsFeedStatus,
+        relevantHeadlines:intelligence.news.headlines.length,
+        classifiedHeadlines:intelligence.news.classified,
+        globalRisk:intelligence.globalRisk.level,
+        availableBenchmarks:intelligence.globalRisk.availableBenchmarks,
+        newsScore:intelligence.news.score,
+        status:'CONTEXT_ONLY_NOT_FULLY_VERIFIED'
+      };
+      const dxy=intelligence.benchmarks.DXY, yields=intelligence.benchmarks.US10Y;
+      let pressure='NEUTRAL';
+      if (instrument.id==='GOLD' || instrument.id==='SILVER') {
+        const dollarUp=dxy.status==='AVAILABLE' && dxy.changePct>0.35;
+        const yieldsUp=yields.status==='AVAILABLE' && yields.changePct>0.5;
+        const dollarDown=dxy.status==='AVAILABLE' && dxy.changePct < -0.35;
+        const yieldsDown=yields.status==='AVAILABLE' && yields.changePct < -0.5;
+        if (dollarUp && yieldsUp) pressure='BEARISH_PRECIOUS_METALS';
+        else if (dollarDown && yieldsDown) pressure='BULLISH_PRECIOUS_METALS';
+        else if (dxy.status!=='AVAILABLE' || yields.status!=='AVAILABLE') pressure='INSUFFICIENT';
+      } else {
+        const oil=intelligence.benchmarks.CRUDEOIL;
+        if (oil.status==='AVAILABLE' && oil.changePct>0.6) pressure='BULLISH_CRUDE_CONTEXT';
+        else if (oil.status==='AVAILABLE' && oil.changePct < -0.6) pressure='BEARISH_CRUDE_CONTEXT';
+        else if (oil.status!=='AVAILABLE') pressure='INSUFFICIENT';
+      }
+      analysis.externalConfirmation.pressure=pressure;
+      const conflicts=(analysis.technicalCandidate==='BULLISH' && pressure.startsWith('BEARISH')) ||
+        (analysis.technicalCandidate==='BEARISH' && pressure.startsWith('BULLISH'));
+      if (conflicts) {
+        analysis.finalDecision='WAIT';
+        analysis.blockers.push('Daily global benchmark context conflicts with the technical direction.');
+      }
+      analysis.note += ' Global benchmarks and news headlines are attached as context; daily indicative quotes and headline keyword scoring are not institutional or intraday verification.';
+    } catch(error) {
+      analysis.externalConfirmation={status:'UNAVAILABLE',error:safeError(error)};
+      analysis.finalDecision='WAIT';
+      analysis.blockers.push('News/global context could not be verified; directional decision held at WAIT.');
+    }
+    res.json({ok:true,instrument,ltp:Number.isFinite(ltp)?ltp:null,analysis,intelligence,updatedAt:new Date().toISOString()});
   } catch(error) { runtime.lastError=safeError(error); res.status(502).json({ok:false,decision:'WAIT',message:'Market-data request failed: '+safeError(error)}); }
 });
 app.get('*',(req,res)=>res.sendFile(path.join(__dirname,'public','index.html')));
