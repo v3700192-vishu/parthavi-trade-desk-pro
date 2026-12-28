@@ -42,6 +42,7 @@ main{min-width:0;padding:23px 25px 60px;max-width:1560px;width:100%;margin:0 aut
     <a href="#prediction"><b>◆</b> AI Prediction</a>
     <a href="#technical"><b>⌁</b> Technical Engine</a>
     <a href="#sources"><b>◎</b> Source Agreement</a>
+    <a href="#intelligence"><b>◉</b> News & Global Risk</a>
     <a href="#backtest"><b>▤</b> Backtest & Risk</a>
   </nav>
   <div class="sidefoot"><strong>PARTHAVI RESEARCH ENGINE</strong><p>Market data first. Verified source agreement second. No fabricated probability and no automatic orders.</p></div>
@@ -134,6 +135,21 @@ main{min-width:0;padding:23px 25px 60px;max-width:1560px;width:100%;margin:0 aut
     </div>
   </section>
 
+  <section id="intelligence" class="section">
+    <div class="sectionhead"><div><div class="eyebrow">GLOBAL INTELLIGENCE</div><h2>News, Macro & Global Risk</h2><p>Daily indicative benchmarks and recent commodity headlines. Context only — not an institutional live feed.</p></div><button id="intelRefreshBtn" class="btn">↻ UPDATE INTELLIGENCE</button></div>
+    <div class="grid stats" id="intelStats">
+      <div class="card stat"><div class="statlabel">GLOBAL RISK REGIME</div><div class="statvalue" id="globalRiskLevel">LOADING</div><div class="statnote" id="globalRiskNotes">Checking VIX and global benchmarks</div></div>
+      <div class="card stat"><div class="statlabel">US DOLLAR INDEX</div><div class="statvalue" id="dxyValue">--</div><div class="statnote" id="dxyChange">Daily indicative data</div></div>
+      <div class="card stat"><div class="statlabel">US 10Y YIELD</div><div class="statvalue" id="yieldValue">--</div><div class="statnote" id="yieldChange">Daily indicative data</div></div>
+      <div class="card stat"><div class="statlabel">VIX</div><div class="statvalue" id="vixValue">--</div><div class="statnote" id="vixChange">Daily indicative data</div></div>
+      <div class="card stat"><div class="statlabel">S&P 500 FUTURES</div><div class="statvalue" id="spValue">--</div><div class="statnote" id="spChange">Daily indicative data</div></div>
+    </div>
+    <div class="grid row2 section">
+      <div class="card"><div class="cardhead"><h2>COMMODITY-SPECIFIC NEWS</h2><span id="newsFeedState" class="tag muted">CHECKING</span></div><div id="newsList" class="newslist"><p class="muted">Loading recent headlines…</p></div></div>
+      <div class="card"><div class="cardhead"><h2>GLOBAL RISK NOTES</h2><span class="tag muted">CONTEXT ONLY</span></div><div id="riskNotes" class="newslist"><p class="muted">Waiting for benchmark data.</p></div><div class="notice" style="margin-top:12px">Headlines are classified with a simple keyword heuristic. Benchmark quotes are daily indicative and may be delayed. They must not be treated as verified trade signals.</div></div>
+    </div>
+    <div class="notice">Source limitations: no paid institutional news feed, live intraday DXY/Treasury feed, MCX options OI, or EIA/API inventory feed is connected yet. Missing sources are never counted as positive confirmation.</div>
+  </section>
   <section id="backtest" class="section">
     <div class="sectionhead"><div><div class="eyebrow">MODEL VALIDATION</div><h2>Backtest & Performance Lab</h2><p>Historical outcome tracking before any displayed probability is trusted.</p></div><span class="tag muted">NOT YET VALIDATED</span></div>
     <div class="grid row3">
@@ -295,6 +311,49 @@ function renderAnalysis(payload){
   const conf=a.confirmation||{};const merged={...(lastStatus&&lastStatus.sources?lastStatus.sources:{}),derivativesOI:conf.derivativesAndOi||'NOT_CONNECTED',internationalMarkets:conf.externalMarkets||'NOT_CONNECTED',globalNews:conf.newsAndMacro||'NOT_CONNECTED',inventoryAndSupply:conf.supplyAndInventory||'NOT_CONNECTED',calibratedBacktest:conf.backtestCalibration||'PENDING'};updateSources({sources:merged},a);
   setText('statusLine','Analysis completed for '+(current.name||selected)+' at '+new Date(payload.updatedAt).toLocaleTimeString('en-IN'));
 }
+function renderIntelligence(payload){
+  const d=payload.intelligence||payload;
+  const b=d.benchmarks||{};
+  const show=(key,valueId,changeId,suffix='')=>{
+    const x=b[key]||{};
+    setText(valueId,x.status==='AVAILABLE'?fmt(x.value)+suffix:'UNAVAILABLE');
+    setText(changeId,x.status==='AVAILABLE'?'1D '+(x.changePct>0?'+':'')+fmt(x.changePct)+'% • '+x.freshness:x.error||'No benchmark data');
+  };
+  show('DXY','dxyValue','dxyChange');
+  show('US10Y','yieldValue','yieldChange','%');
+  show('VIX','vixValue','vixChange');
+  show('SP500','spValue','spChange');
+  const risk=d.globalRisk||{};
+  setText('globalRiskLevel',risk.level||'UNKNOWN');
+  setText('globalRiskNotes',(risk.notes||[]).join(' • ')||'No risk notes available');
+  const state=$('newsFeedState');
+  state.textContent=d.newsFeedStatus||'UNKNOWN';
+  state.className='tag '+(d.newsFeedStatus==='CONNECTED'?'green':'muted');
+  const list=$('newsList');list.replaceChildren();
+  const headlines=(d.news&&d.news.headlines)||[];
+  if(!headlines.length){const p=document.createElement('p');p.className='muted';p.textContent=d.newsFeedError||'No relevant headlines returned.';list.appendChild(p);}
+  headlines.forEach(item=>{
+    const a=document.createElement('a');a.className='newsitem';a.textContent=item.title;
+    if(/^https:\/\//i.test(item.url)){a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';}
+    const meta=document.createElement('small');meta.textContent=(item.source||'News')+' • '+(item.publishedAt||'Recent');
+    const wrap=document.createElement('div');wrap.append(a,meta);list.appendChild(wrap);
+  });
+  const notes=$('riskNotes');notes.replaceChildren();
+  const lines=[...(risk.notes||[]), 'News headlines classified: '+((d.news&&d.news.classified)||0), 'News context score: '+((d.news&&d.news.score)===null?'Unavailable':fmt(d.news.score))];
+  (d.limitations||[]).forEach(x=>lines.push(x));
+  lines.forEach(line=>{const p=document.createElement('p');p.textContent='• '+line;notes.appendChild(p);});
+  if(lastStatus&&lastStatus.sources){
+    lastStatus.sources.globalNews=d.newsFeedStatus||'UNAVAILABLE';
+    lastStatus.sources.internationalMarkets=risk.availableBenchmarks>=3?'INDICATIVE_BENCHMARKS_AVAILABLE':'PARTIAL_BENCHMARKS';
+    lastStatus.sources.currencyAndRates=(b.DXY&&b.DXY.status==='AVAILABLE'&&b.US10Y&&b.US10Y.status==='AVAILABLE')?'INDICATIVE_DATA_AVAILABLE':'PARTIAL';
+    updateSources(lastStatus,latestAnalysis);
+  }
+  setText('statusLine','News/global context updated '+new Date(d.updatedAt||Date.now()).toLocaleTimeString('en-IN'));
+}
+async function refreshIntelligence(){
+  try{const data=await api('/api/intelligence/'+encodeURIComponent(selected));renderIntelligence(data);}
+  catch(e){setText('globalRiskLevel','UNAVAILABLE');setText('globalRiskNotes',e.message);setText('newsFeedState','UNAVAILABLE');}
+}
 async function runAnalysis(){
   $('analyseBtn').disabled=true;$('analyseBtn').textContent='ANALYSING…';
   try{
@@ -306,10 +365,11 @@ async function runAnalysis(){
 $('instrumentSelect').addEventListener('change',e=>selectInstrument(e.target.value));
 $('refreshBtn').addEventListener('click',refreshAll);
 $('analyseBtn').addEventListener('click',runAnalysis);
+$('intelRefreshBtn').addEventListener('click',refreshIntelligence);
 $('connectBtn').addEventListener('click',()=>{window.location.href='/api/fyers/login';});
 window.addEventListener('load',async()=>{
   if(new URLSearchParams(location.search).get('fyers')==='connected')setText('statusLine','FYERS login completed. Waiting for live feed.');
-  await refreshAll();await checkStatus();
+  await refreshAll();await checkStatus();await refreshIntelligence();
   setInterval(checkStatus,10000);
   setInterval(async()=>{try{const q=await api('/api/quotes');renderQuotes(q);}catch(_){}},5000);
 });
