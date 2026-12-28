@@ -71,7 +71,7 @@ main{min-width:0;padding:23px 25px 60px;max-width:1560px;width:100%;margin:0 aut
     <div class="sectionhead"><div><div class="eyebrow">CORE DIRECTION ENGINE</div><h2>AI Prediction & Trade Plan</h2><p>Strict confirmation rules. Mixed or incomplete evidence means WAIT.</p></div><span class="tag">NO AUTO EXECUTION</span></div>
     <div class="grid row2">
       <div class="card forecast">
-        <div class="forecasttop"><div class="eyebrow">FINAL VERIFIED DECISION</div><span id="decisionTag" class="tag">AWAITING DATA</span></div>
+        <div class="forecasttop"><div class="eyebrow">FINAL DECISION / SOURCE CHECK</div><span id="decisionTag" class="tag">AWAITING DATA</span></div>
         <div id="decisionText" class="decision">WAIT</div>
         <div id="decisionDesc" class="forecastdesc">Connect FYERS and run analysis. A direction will not be promoted without complete confirmation.</div>
         <div class="forecastgrid">
@@ -282,7 +282,7 @@ function renderAnalysis(payload){
   setText('decisionText',decision);
   setText('decisionTag',decision==='WAIT'?'WAIT / INSUFFICIENT AGREEMENT':decision==='MIXED'?'MIXED / CONFLICTING TIMEFRAMES':'TECHNICAL CONSENSUS');
   setText('decisionDesc',decision==='BULLISH'||decision==='BEARISH'
-    ? decision+' technical consensus: all four timeframes (5M, 15M, 30M and 1H) agree. This is a technical-only research signal; macro/news/OI/supply checks are not connected and probability is not calibrated.'
+    ? decision+' technical consensus: all four timeframes (5M, 15M, 30M and 1H) agree. News and daily global benchmark context are checked; MCX OI/inventory and probability calibration are still pending.'
     : decision==='MIXED'?'Timeframes conflict. Wait for alignment; no directional call.'
     :'Insufficient valid timeframe data or no full agreement. WAIT; no directional call.');
   setText('candidate',a.technicalCandidate||'WAIT');
@@ -309,7 +309,7 @@ function renderAnalysis(payload){
     ['entryPrice','stopPrice','target1','target23','rrStat'].forEach(id=>setText(id,'--'));
   }
   setText('predictionNote',(a.blockers||[]).join(' '));
-  const conf=a.confirmation||{};const merged={...(lastStatus&&lastStatus.sources?lastStatus.sources:{}),derivativesOI:conf.derivativesAndOi||'NOT_CONNECTED',internationalMarkets:conf.externalMarkets||'NOT_CONNECTED',globalNews:conf.newsAndMacro||'NOT_CONNECTED',inventoryAndSupply:conf.supplyAndInventory||'NOT_CONNECTED',calibratedBacktest:conf.backtestCalibration||'PENDING'};updateSources({sources:merged},a);
+  const conf=a.confirmation||{};const merged={...(lastStatus&&lastStatus.sources?lastStatus.sources:{}),derivativesOI:conf.derivativesAndOi||'NOT_CONNECTED',internationalMarkets:(a.externalConfirmation&&a.externalConfirmation.availableBenchmarks>=3?'INDICATIVE_BENCHMARKS_AVAILABLE':conf.externalMarkets)||'NOT_CONNECTED',globalNews:(a.externalConfirmation&&a.externalConfirmation.newsFeed)||conf.newsAndMacro||'NOT_CONNECTED',inventoryAndSupply:conf.supplyAndInventory||'NOT_CONNECTED',calibratedBacktest:conf.backtestCalibration||'PENDING'};updateSources({sources:merged},a);
   setText('statusLine','Analysis completed for '+(current.name||selected)+' at '+new Date(payload.updatedAt).toLocaleTimeString('en-IN'));
 }
 function renderIntelligence(payload){
