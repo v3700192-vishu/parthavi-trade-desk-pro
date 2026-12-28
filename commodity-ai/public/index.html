@@ -22,6 +22,7 @@ main{min-width:0;padding:23px 25px 60px;max-width:1560px;width:100%;margin:0 aut
 @media(min-width:701px) and (max-width:1050px){.shell{grid-template-columns:67px minmax(0,1fr)}.sidebar{padding:15px 7px}.navcaption{font-size:0;padding:5px}.nav a{justify-content:center;padding:11px 4px;font-size:0}.nav a b{font-size:17px;width:auto}.sidefoot{display:none}.row2{grid-template-columns:1fr}.brandname{font-size:19px}.brandtitle{font-size:12px}.topbar{padding:8px 15px}}
 @media(max-width:700px){.topbar{height:74px;padding:7px 10px;gap:7px}.brand{gap:8px}.logo{width:53px;height:53px;flex-basis:53px;border-radius:11px;font-size:25px}.brandname{font-size:14px;letter-spacing:.035em}.brandtitle{font-size:9px;letter-spacing:.11em;margin-top:4px}.brandtag{font-size:5px;letter-spacing:.1em}.topright{gap:4px}.statuspill{font-size:6px;padding:6px 7px}.topright .modepill{display:none}.shell{display:block}.sidebar{display:none}main{padding:15px 11px 90px}.pagehead{display:block}.pagehead h1{font-size:22px}.selectors{margin-top:12px}.row2,.row3{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stat{padding:11px}.statvalue{font-size:17px}.card{padding:12px;border-radius:14px}.tfgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.indicators{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.indicator{padding:10px}.indicator b{font-size:16px}.sourcegrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.section{margin-top:17px}.sectionhead h2{font-size:13px}.bottomnav{position:fixed;z-index:60;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:rgba(12,4,7,.98);border-top:1px solid rgba(255,213,46,.25);backdrop-filter:blur(16px)}.bottomnav a{text-align:center;color:#c5b2b9;font-size:7px;font-weight:850;padding:3px 1px}.bottomnav a b{display:block;color:var(--gold);font-size:16px;line-height:1.2;margin-bottom:3px}.bottomnav a.active{color:#ffdfa0}.foot{text-align:left;font-size:7px}}
 @media(max-width:380px){.statuspill{font-size:0}.statusdot{margin:0}.logo{width:48px;height:48px;flex-basis:48px}.brandname{font-size:12px}.brandtitle{font-size:8px}.brandtag{font-size:4px}.statvalue{font-size:15px}}
+ .newslist{display:grid;gap:12px;max-height:420px;overflow:auto}.newslist p{margin:0;color:var(--muted);line-height:1.5}.newsitem{display:block;color:var(--text);font-weight:650;text-decoration:none;line-height:1.4}.newsitem:hover{color:var(--gold)}.newslist small{display:block;color:var(--muted);font-size:11px;margin-top:4px}
 </style>
 </head>
 <body>
@@ -266,7 +267,7 @@ async function checkStatus(){
   try{const s=await api('/api/status');updateStatus(s);}catch(e){setPill('servicePill','API OFFLINE','bad');}
 }
 function selectInstrument(id){
-  selected=id;$('instrumentSelect').value=id;latestAnalysis=null;renderUniverse();clearAnalysis();
+  selected=id;$('instrumentSelect').value=id;latestAnalysis=null;renderUniverse();clearAnalysis();refreshIntelligence();
 }
 function clearAnalysis(){
   ['5','15','30','60'].forEach(tf=>{setText('tf'+tf,'WAIT');setText('tf'+tf+'detail','No analysis loaded');});
