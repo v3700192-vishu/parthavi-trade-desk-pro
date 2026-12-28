@@ -52,8 +52,7 @@ async function loadUniverse() {
   const wanted = [
     {id:'GOLD',name:'Gold',pattern:/(^|:)GOLD(?!M)/i},
     {id:'SILVER',name:'Silver',pattern:/(^|:)SILVER(?!M)/i},
-    {id:'CRUDEOIL',name:'Crude Oil',pattern:/(^|:)CRUDEOIL(?!M)/i},
-    {id:'NATURALGAS',name:'Natural Gas',pattern:/(^|:)NATURALGAS(?!M)/i}
+    {id:'CRUDEOIL',name:'Crude Oil',pattern:/(^|:)CRUDEOIL(?!M)/i}
   ];
   runtime.universe = wanted.map((item) => {
     const list = rows.filter((row) => item.pattern.test(row.symbol))
