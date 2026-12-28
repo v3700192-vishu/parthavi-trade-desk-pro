@@ -153,6 +153,31 @@ app.get('/api/fyers/callback',async(req,res)=>{
     res.redirect('/?fyers=connected');
   } catch(error) { runtime.lastError=safeError(error); res.status(502).send('FYERS authentication failed. Retry the daily login and 2FA.'); }
 });
+app.get('/api/quotes',async(req,res)=>{
+  if (!runtime.token || !runtime.api) return res.status(401).json({ok:false,live:false,quotes:[],message:'Connect FYERS with today’s 2FA login first.'});
+  try {
+    const symbols=runtime.universe.filter((x)=>x.available).map((x)=>x.symbol);
+    if (!symbols.length) await loadUniverse();
+    const activeSymbols=runtime.universe.filter((x)=>x.available).map((x)=>x.symbol);
+    const result=activeSymbols.length ? await runtime.api.getQuotes(activeSymbols) : {d:[]};
+    res.json({ok:true,live:runtime.socketConnected,quotes:Array.isArray(result.d)?result.d:[],lastTickAt:runtime.lastTickAt,updatedAt:new Date().toISOString()});
+  } catch(error) {
+    runtime.lastError=safeError(error);
+    res.status(502).json({ok:false,live:runtime.socketConnected,quotes:[],message:safeError(error)});
+  }
+});
+app.get('/api/depth/:id',async(req,res)=>{
+  if (!runtime.token || !runtime.api) return res.status(401).json({ok:false,message:'Connect FYERS first.'});
+  const instrument=runtime.universe.find((x)=>x.id===String(req.params.id).toUpperCase());
+  if (!instrument || !instrument.available) return res.status(404).json({ok:false,message:'Active contract not found.'});
+  try {
+    const result=await runtime.api.getMarketDepth({symbol:[instrument.symbol],ohlcv_flag:1});
+    res.json({ok:true,symbol:instrument.symbol,depth:result.d||result});
+  } catch(error) {
+    runtime.lastError=safeError(error);
+    res.status(502).json({ok:false,message:safeError(error)});
+  }
+});
 app.get('/api/analyze/:id',async(req,res)=>{
   if (!runtime.token || !runtime.api) return res.status(401).json({ok:false,decision:'WAIT',message:'Connect FYERS with today’s 2FA login before analysis.'});
   const instrument=runtime.universe.find((x)=>x.id===String(req.params.id).toUpperCase());
