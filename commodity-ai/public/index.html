@@ -155,6 +155,7 @@ const $ = (id) => document.getElementById(id);
 let instruments = [];
 let selected = 'GOLD';
 let latestAnalysis = null;
+let lastStatus = null;
 const fmt = (v) => Number.isFinite(Number(v)) ? Number(v).toLocaleString('en-IN',{maximumFractionDigits:2}) : '--';
 const setText = (id,value) => { const el=$(id); if(el) el.textContent = value ?? '--'; };
 async function api(url, options) {
@@ -236,6 +237,7 @@ async function refreshAll(){
   finally{$('refreshBtn').disabled=false;}
 }
 function updateStatus(s){
+  lastStatus = s;
   setPill('servicePill',s.serviceState==='ONLINE'?'API ONLINE':'API ISSUE',s.serviceState==='ONLINE'?'ok':'bad');
   setPill('fyersPill',s.marketDataConnected?'FYERS LIVE':s.fyersConnected?'FYERS AUTHENTICATED':'FYERS NOT CONNECTED',s.marketDataConnected?'ok':s.fyersConnected?'':'bad');
   $('connectBtn').disabled=!s.fyersConfigured;
@@ -286,7 +288,7 @@ function renderAnalysis(payload){
     ['entryPrice','stopPrice','target1','target23','rrStat'].forEach(id=>setText(id,'--'));
   }
   setText('predictionNote',(a.blockers||[]).join(' '));
-  updateSources({sources:Object.fromEntries(Object.entries(a.confirmation||{}).map(([k,v])=>[k,v]))},a);
+  const conf=a.confirmation||{};const merged={...(lastStatus&&lastStatus.sources?lastStatus.sources:{}),derivativesOI:conf.derivativesAndOi||'NOT_CONNECTED',internationalMarkets:conf.externalMarkets||'NOT_CONNECTED',globalNews:conf.newsAndMacro||'NOT_CONNECTED',inventoryAndSupply:conf.supplyAndInventory||'NOT_CONNECTED',calibratedBacktest:conf.backtestCalibration||'PENDING'};updateSources({sources:merged},a);
   setText('statusLine','Analysis completed for '+(current.name||selected)+' at '+new Date(payload.updatedAt).toLocaleTimeString('en-IN'));
 }
 async function runAnalysis(){
