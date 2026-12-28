@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#100609">
+<meta name="description" content="PARTHAVI COMMODITY AI — MCX commodity research and prediction terminal.">
+<title>PARTHAVI COMMODITY AI</title>
+<style>
+:root{--bg:#100609;--bg2:#18080d;--panel:#210b12;--panel2:#2a0d16;--panel3:#37111b;--gold:#ffd52e;--gold2:#fff0a1;--gold3:#d49c00;--blue:#9eafc5;--muted:#d0b8c0;--text:#fff8f4;--line:rgba(255,210,46,.27);--line2:rgba(255,240,245,.12);--green:#55d6a0;--red:#ff7884;--amber:#ffd52e;--shadow:0 12px 32px rgba(0,0,0,.36);--radius:16px}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:112px}body{margin:0;color:var(--text);background:radial-gradient(2px 2px at 7% 13%,rgba(255,238,228,.48) 40%,transparent 75%),radial-gradient(2px 2px at 25% 19%,rgba(255,255,255,.24) 40%,transparent 75%),radial-gradient(2px 2px at 68% 12%,rgba(255,230,230,.32) 40%,transparent 75%),radial-gradient(ellipse 70% 48% at 54% 103%,rgba(174,5,32,.76),rgba(64,3,16,.36) 66%,transparent 100%),linear-gradient(180deg,#070609 0%,#0b080b 38%,#18060d 72%,#310510 100%);background-color:#070609;background-attachment:fixed;font:13px/1.5 Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+button,input,select{font:inherit;color:inherit}button,select{cursor:pointer}a{color:inherit;text-decoration:none}.topbar{height:100px;position:sticky;top:0;z-index:50;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:10px 24px;background:rgba(12,4,7,.98);border-bottom:2px solid #e8bd20;box-shadow:0 8px 26px rgba(0,0,0,.38);backdrop-filter:blur(18px)}
+.brand{display:flex;align-items:center;gap:12px;min-width:0;flex:1}.logo{width:76px;height:76px;flex:0 0 76px;display:grid;place-items:center;border-radius:14px;border:2px solid #f1c82b;background:linear-gradient(145deg,#3d121d,#10060a);box-shadow:0 0 0 4px rgba(255,213,46,.12),0 5px 22px rgba(0,0,0,.48);color:#ffd52e;font-size:34px;font-weight:1000}.brandtext{min-width:0}.brandname{display:block;font-size:clamp(18px,1.9vw,28px);letter-spacing:.015em;line-height:1.08;white-space:nowrap;color:#fff;font-weight:1000;text-shadow:0 0 12px rgba(255,213,46,.15)}.brandname span{color:#ffd52e}.brandtitle{font-size:14px;font-weight:1000;letter-spacing:.19em;line-height:1.15;margin-top:5px;color:#ffe77a;white-space:nowrap}.brandtag{font-size:7px;letter-spacing:.2em;color:#e9dfe2;font-weight:900;margin-top:3px;white-space:nowrap}.topright{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}.statuspill{display:flex;align-items:center;gap:7px;padding:8px 11px;border-radius:99px;border:1px solid rgba(255,213,46,.3);background:#1b0a10;font-size:9px;color:#fff2d4;font-weight:850;letter-spacing:.08em;white-space:nowrap}.statusdot{width:7px;height:7px;background:var(--amber);border-radius:50%;box-shadow:0 0 10px rgba(255,213,46,.55)}.statuspill.ok .statusdot{background:var(--green);box-shadow:0 0 10px rgba(85,214,160,.5)}.statuspill.bad .statusdot{background:var(--red)}.modepill{background:#32101a;color:#ffe77a;border-color:#9b6d12}
+.shell{display:grid;grid-template-columns:222px minmax(0,1fr);max-width:1780px;margin:0 auto;min-height:calc(100vh - 100px)}.sidebar{position:sticky;top:100px;height:calc(100vh - 100px);padding:19px 12px 16px;border-right:1px solid rgba(255,213,46,.16);background:rgba(12,4,7,.96);display:flex;flex-direction:column}.navcaption{padding:8px 10px 9px;color:#e4c75b;font-size:8px;font-weight:950;letter-spacing:.2em}.nav{display:grid;gap:4px}.nav a{display:flex;align-items:center;gap:11px;padding:10px 11px;color:#f3e8eb;font-size:10px;font-weight:750;border:1px solid transparent;border-radius:10px;transition:.18s}.nav a b{width:20px;text-align:center;color:var(--gold);font-size:15px}.nav a:hover,.nav a.active{color:#fff;background:linear-gradient(100deg,rgba(255,213,46,.16),rgba(118,13,36,.26));border-color:rgba(255,213,46,.38)}.sidefoot{margin-top:auto;padding:12px 11px;border-radius:12px;border:1px solid rgba(255,213,46,.28);background:linear-gradient(145deg,rgba(111,13,33,.3),rgba(255,213,46,.05))}.sidefoot strong{font-size:9px;color:#ffdf54;letter-spacing:.1em}.sidefoot p{font-size:8px;color:#c9b8bd;margin:5px 0 0;line-height:1.6}
+main{min-width:0;padding:23px 25px 60px;max-width:1560px;width:100%;margin:0 auto}.pagehead{display:flex;justify-content:space-between;align-items:flex-end;gap:15px;margin:0 0 15px}.eyebrow{font-size:8px;font-weight:950;letter-spacing:.22em;color:var(--gold);text-transform:uppercase}.pagehead h1{font-size:25px;letter-spacing:-.035em;margin:3px 0 0;line-height:1.12}.pagehead p{color:var(--muted);font-size:10px;margin:5px 0 0}.selectors{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.selectwrap select{appearance:none;min-width:145px;padding:9px 30px 9px 11px;background:#260c14;border:1px solid rgba(255,213,46,.5);border-radius:10px;font-size:10px;font-weight:850;color:#fff0a1}.grid{display:grid;gap:12px}.stats{grid-template-columns:repeat(5,minmax(0,1fr));margin-bottom:12px}.card{min-width:0;border-radius:var(--radius);border:1px solid rgba(255,213,46,.2);background:linear-gradient(155deg,#260d15,#15070c);box-shadow:var(--shadow);padding:14px}.stat{position:relative;overflow:hidden;background:linear-gradient(155deg,#2a0e17,#16070c)}.stat:after{content:"";position:absolute;width:90px;height:90px;right:-34px;top:-44px;border-radius:50%;background:rgba(255,213,46,.08)}.statlabel{font-size:8px;color:#d7c4ca;font-weight:900;letter-spacing:.14em}.statvalue{font-size:20px;font-weight:950;color:#ffdf54;margin:7px 0 1px;letter-spacing:-.03em}.statnote{font-size:8px;color:#bdaab1}.row2{grid-template-columns:minmax(0,1.65fr) minmax(285px,.85fr)}.row3{grid-template-columns:repeat(3,minmax(0,1fr))}.cardhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}.cardhead h2,.cardhead h3{font-size:11px;letter-spacing:.02em;margin:0;font-weight:900;color:#fff}.cardhead small{font-size:8px;color:#c7b8bd}.tag{font-size:7px;font-weight:950;letter-spacing:.1em;padding:4px 7px;border-radius:99px;color:#ffe77a;border:1px solid rgba(255,213,46,.34);background:rgba(94,61,0,.24);white-space:nowrap}.tag.muted{color:#e5d9dd;border-color:rgba(255,255,255,.16);background:rgba(255,255,255,.06)}.tag.green{color:#69e0aa;border-color:rgba(85,214,160,.3);background:rgba(35,130,91,.13)}.tag.red{color:#ff9ba2;border-color:rgba(255,120,132,.3);background:rgba(255,120,132,.1)}
+.forecast{background:radial-gradient(ellipse at 90% 0%,rgba(255,213,46,.13),transparent 55%),linear-gradient(145deg,#35101a,#19070d);border-color:rgba(255,213,46,.48)}.forecasttop{display:flex;justify-content:space-between;align-items:center;gap:8px}.decision{font-size:clamp(30px,4vw,42px);font-weight:1000;letter-spacing:.08em;color:#ffdc49;margin:14px 0 0}.decision.bull{color:#69e0aa}.decision.bear{color:#ff8791}.decision.mixed{color:#9dc7ff}.forecastdesc{font-size:9px;color:#f0e4e7;margin-top:3px}.forecastgrid{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-top:16px}.forecastcell{padding:9px;border-radius:10px;border:1px solid rgba(255,213,46,.22);background:rgba(10,3,6,.45)}.forecastcell small{display:block;font-size:7px;color:#d4c1c7;letter-spacing:.12em}.forecastcell b{display:block;color:#fff0a1;font-size:12px;margin-top:4px}.forecastnote{font-size:8px;color:#cfbdc3;line-height:1.6;margin-top:13px}
+.tablewrap{overflow:auto}table{width:100%;border-collapse:collapse;min-width:620px}th{text-align:left;padding:9px 10px;color:#dfd0d4;font-size:7px;letter-spacing:.14em;font-weight:950;border-bottom:1px solid rgba(255,213,46,.22)}td{padding:10px;color:#f0e7ea;font-size:9px;border-bottom:1px solid rgba(255,255,255,.08);white-space:nowrap}td strong{color:#ffdf54;font-weight:950}tr:last-child td{border-bottom:0}.instrumentrow{cursor:pointer}.instrumentrow:hover,.instrumentrow.selected{background:rgba(255,213,46,.10)}.symbol{font-size:10px;color:#fff0a1;font-weight:950}.subtext{font-size:7px;color:#c4b3ba;margin-top:2px}.positive{color:#69e0aa!important}.negative{color:#ff8791!important}.muted{color:#a18d94!important}
+.tfgrid{grid-template-columns:repeat(4,minmax(0,1fr))}.tfcard{padding:12px}.tfcard small{display:block;color:#d2c0c5;font-size:7px;letter-spacing:.12em;font-weight:950}.tfcard b{display:block;font-size:16px;color:#ffdf54;margin-top:6px}.tfcard span{font-size:7px;color:#bdaab1}
+.indicators{grid-template-columns:repeat(4,minmax(0,1fr))}.indicator{padding:12px 13px;position:relative}.indicator small{display:block;color:#dfcdd2;font-size:7px;font-weight:900;letter-spacing:.13em}.indicator b{display:block;color:#ffdf54;font-size:18px;margin-top:5px}.indicator em{font-style:normal;font-size:7px;color:#cbb9c0}.sourcegrid{grid-template-columns:repeat(5,minmax(0,1fr))}.source{padding:11px 9px;border:1px solid rgba(255,213,46,.2);background:rgba(8,2,5,.3);border-radius:10px;text-align:center}.source b{display:block;font-size:8px;color:#fff}.source span{display:block;color:#c9b8bf;font-size:7px;margin-top:4px}.source.pending{border-color:rgba(255,213,46,.25)}.source.ready{border-color:rgba(85,214,160,.35)}.source.ready span{color:#69e0aa}
+.section{margin-top:20px;scroll-margin-top:112px}.sectionhead{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;margin:0 0 10px}.sectionhead h2{font-size:15px;margin:3px 0 0;letter-spacing:-.02em}.sectionhead p{color:var(--muted);font-size:9px;margin:3px 0 0}.sectionhead .eyebrow{font-size:7px}.notice{border:1px solid rgba(255,213,46,.17);background:linear-gradient(100deg,rgba(255,213,46,.07),rgba(118,13,36,.14));border-radius:11px;padding:11px 12px;color:#d1c0c6;font-size:8px;line-height:1.65}.notice b{color:#ffdf54}.btn{padding:9px 12px;border-radius:9px;border:1px solid rgba(255,213,46,.34);background:#2a0d16;color:#ffe77a;font-size:9px;font-weight:900}.btn.primary{background:linear-gradient(135deg,#fff09a,#edbd13);color:#1b1000;border:0;box-shadow:0 3px 12px rgba(255,194,0,.22)}.btn:disabled{opacity:.45;cursor:not-allowed}.statusline{font-size:8px;color:#c5b2b9;margin-top:8px;min-height:15px}.foot{margin:22px 0 0;color:#b69fa7;font-size:8px;text-align:center;letter-spacing:.06em}.bottomnav{display:none}
+@media(max-width:1250px){.shell{grid-template-columns:185px minmax(0,1fr)}main{padding:18px}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}.row2{grid-template-columns:minmax(0,1.35fr) minmax(260px,.8fr)}.indicators{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:701px) and (max-width:1050px){.shell{grid-template-columns:67px minmax(0,1fr)}.sidebar{padding:15px 7px}.navcaption{font-size:0;padding:5px}.nav a{justify-content:center;padding:11px 4px;font-size:0}.nav a b{font-size:17px;width:auto}.sidefoot{display:none}.row2{grid-template-columns:1fr}.brandname{font-size:19px}.brandtitle{font-size:12px}.topbar{padding:8px 15px}}
+@media(max-width:700px){.topbar{height:74px;padding:7px 10px;gap:7px}.brand{gap:8px}.logo{width:53px;height:53px;flex-basis:53px;border-radius:11px;font-size:25px}.brandname{font-size:14px;letter-spacing:.035em}.brandtitle{font-size:9px;letter-spacing:.11em;margin-top:4px}.brandtag{font-size:5px;letter-spacing:.1em}.topright{gap:4px}.statuspill{font-size:6px;padding:6px 7px}.topright .modepill{display:none}.shell{display:block}.sidebar{display:none}main{padding:15px 11px 90px}.pagehead{display:block}.pagehead h1{font-size:22px}.selectors{margin-top:12px}.row2,.row3{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.stat{padding:11px}.statvalue{font-size:17px}.card{padding:12px;border-radius:14px}.tfgrid{grid-template-columns:repeat(2,minmax(0,1fr))}.indicators{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.indicator{padding:10px}.indicator b{font-size:16px}.sourcegrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.section{margin-top:17px}.sectionhead h2{font-size:13px}.bottomnav{position:fixed;z-index:60;bottom:0;left:0;right:0;display:grid;grid-template-columns:repeat(5,1fr);padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:rgba(12,4,7,.98);border-top:1px solid rgba(255,213,46,.25);backdrop-filter:blur(16px)}.bottomnav a{text-align:center;color:#c5b2b9;font-size:7px;font-weight:850;padding:3px 1px}.bottomnav a b{display:block;color:var(--gold);font-size:16px;line-height:1.2;margin-bottom:3px}.bottomnav a.active{color:#ffdfa0}.foot{text-align:left;font-size:7px}}
+@media(max-width:380px){.statuspill{font-size:0}.statusdot{margin:0}.logo{width:48px;height:48px;flex-basis:48px}.brandname{font-size:12px}.brandtitle{font-size:8px}.brandtag{font-size:4px}.statvalue{font-size:15px}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="logo">P</div><div class="brandtext"><div class="brandname">PARTHAVI <span>COMMODITY</span></div><div class="brandtitle">TRADE DESK PRO AI</div><div class="brandtag">MCX • MARKET INTELLIGENCE • RESEARCH TERMINAL</div></div></div>
+  <div class="topright">
+    <div id="servicePill" class="statuspill"><i class="statusdot"></i><span>API CHECKING</span></div>
+    <div id="fyersPill" class="statuspill"><i class="statusdot"></i><span>FYERS NOT CONNECTED</span></div>
+    <div class="statuspill modepill">PREDICTION ONLY</div>
+  </div>
+</header>
+<div class="shell">
+<aside class="sidebar">
+  <div class="navcaption">MAIN TERMINAL</div>
+  <nav class="nav">
+    <a class="active" href="#overview"><b>⌂</b> Overview</a>
+    <a href="#market"><b>◈</b> Commodity Watch</a>
+    <a href="#prediction"><b>◆</b> AI Prediction</a>
+    <a href="#technical"><b>⌁</b> Technical Engine</a>
+    <a href="#sources"><b>◎</b> Source Agreement</a>
+    <a href="#backtest"><b>▤</b> Backtest & Risk</a>
+  </nav>
+  <div class="sidefoot"><strong>PARTHAVI RESEARCH ENGINE</strong><p>Market data first. Verified source agreement second. No fabricated probability and no automatic orders.</p></div>
+</aside>
+<main>
+  <section id="overview">
+    <div class="pagehead">
+      <div><div class="eyebrow">COMMODITY INTELLIGENCE / MCX</div><h1>Market Overview</h1><p>Live market connection, multi-timeframe structure and evidence-led directional research.</p></div>
+      <div class="selectors">
+        <div class="selectwrap"><select id="instrumentSelect" aria-label="Select commodity"><option value="GOLD">GOLD</option><option value="SILVER">SILVER</option><option value="CRUDEOIL">CRUDE OIL</option><option value="NATURALGAS">NATURAL GAS</option></select></div>
+        <button id="refreshBtn" class="btn">↻ REFRESH</button>
+        <button id="connectBtn" class="btn primary">CONNECT FYERS</button>
+      </div>
+    </div>
+    <div class="grid stats">
+      <div class="card stat"><div class="statlabel">SELECTED CONTRACT</div><div class="statvalue" id="contractStat">--</div><div class="statnote" id="contractNote">MCX symbol master pending</div></div>
+      <div class="card stat"><div class="statlabel">LIVE PRICE</div><div class="statvalue" id="priceStat">--</div><div class="statnote" id="priceNote">Live quote required</div></div>
+      <div class="card stat"><div class="statlabel">CONTRACT EXPIRY</div><div class="statvalue" id="expiryStat">--</div><div class="statnote">Nearest valid futures contract</div></div>
+      <div class="card stat"><div class="statlabel">LOT SIZE</div><div class="statvalue" id="lotStat">--</div><div class="statnote">From latest FYERS MCX master</div></div>
+      <div class="card stat"><div class="statlabel">LAST DATA UPDATE</div><div class="statvalue" id="updateStat">--</div><div class="statnote" id="feedNote">Waiting for source connection</div></div>
+    </div>
+  </section>
+
+  <section id="prediction" class="section">
+    <div class="sectionhead"><div><div class="eyebrow">CORE DIRECTION ENGINE</div><h2>AI Prediction & Trade Plan</h2><p>Strict confirmation rules. Mixed or incomplete evidence means WAIT.</p></div><span class="tag">NO AUTO EXECUTION</span></div>
+    <div class="grid row2">
+      <div class="card forecast">
+        <div class="forecasttop"><div class="eyebrow">FINAL VERIFIED DECISION</div><span id="decisionTag" class="tag">AWAITING DATA</span></div>
+        <div id="decisionText" class="decision">WAIT</div>
+        <div id="decisionDesc" class="forecastdesc">Connect FYERS and run analysis. A direction will not be promoted without complete confirmation.</div>
+        <div class="forecastgrid">
+          <div class="forecastcell"><small>CALIBRATED PROBABILITY</small><b id="probability">NOT CALIBRATED</b></div>
+          <div class="forecastcell"><small>TECHNICAL CANDIDATE</small><b id="candidate">WAITING</b></div>
+          <div class="forecastcell"><small>ENTRY REFERENCE</small><b id="entryPrice">--</b></div>
+          <div class="forecastcell"><small>STOP LOSS</small><b id="stopPrice">--</b></div>
+          <div class="forecastcell"><small>TARGET 1</small><b id="target1">--</b></div>
+          <div class="forecastcell"><small>TARGET 2 / 3</small><b id="target23">--</b></div>
+        </div>
+        <div id="predictionNote" class="forecastnote">No live signal has been issued. The prediction remains WAIT until every required source is verified.</div>
+      </div>
+      <div class="card">
+        <div class="cardhead"><h2>TRADE RISK CONTROL</h2><span class="tag muted">RESEARCH MODE</span></div>
+        <div class="grid indicators" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+          <div class="indicator"><small>RISK / REWARD</small><b id="rrStat">--</b><em>Target framework</em></div>
+          <div class="indicator"><small>ATR (5M)</small><b id="atrStat">--</b><em>Volatility reference</em></div>
+          <div class="indicator"><small>POSITION SIZE</small><b>--</b><em>Awaiting verified lot & risk rules</em></div>
+          <div class="indicator"><small>ORDER STATUS</small><b>DISABLED</b><em>Prediction-only build</em></div>
+        </div>
+        <div class="notice" style="margin-top:12px"><b>Important:</b> Entry/SL/targets remain provisional technical calculations. They are not a trade instruction until market, derivatives, macro and risk checks all pass.</div>
+      </div>
+    </div>
+  </section>
+
+  <section id="market" class="section">
+    <div class="sectionhead"><div><div class="eyebrow">MARKET UNIVERSE</div><h2>MCX Commodity Watch</h2><p>Nearest active futures contracts are looked up from the daily FYERS symbol master.</p></div><span id="universeTag" class="tag muted">SYMBOL MASTER CHECKING</span></div>
+    <div class="card tablewrap">
+      <table><thead><tr><th>COMMODITY</th><th>FYERS SYMBOL</th><th>LAST PRICE</th><th>CHANGE</th><th>EXPIRY</th><th>LOT SIZE</th><th>DATA</th></tr></thead><tbody id="instrumentRows"><tr><td colspan="7" class="muted">Loading MCX symbol master…</td></tr></tbody></table>
+    </div>
+  </section>
+
+  <section id="technical" class="section">
+    <div class="sectionhead"><div><div class="eyebrow">PRICE STRUCTURE</div><h2>Multi-Timeframe Technical Engine</h2><p>5M entry context • 15M setup • 30M directional bias • 1H trend filter.</p></div><button id="analyseBtn" class="btn primary">RUN ANALYSIS</button></div>
+    <div class="grid tfgrid">
+      <div class="card tfcard"><small>5 MINUTE / ENTRY</small><b id="tf5">WAIT</b><span id="tf5detail">No candle data</span></div>
+      <div class="card tfcard"><small>15 MINUTE / SETUP</small><b id="tf15">WAIT</b><span id="tf15detail">No candle data</span></div>
+      <div class="card tfcard"><small>30 MINUTE / BIAS</small><b id="tf30">WAIT</b><span id="tf30detail">No candle data</span></div>
+      <div class="card tfcard"><small>1 HOUR / FILTER</small><b id="tf60">WAIT</b><span id="tf60detail">No candle data</span></div>
+    </div>
+    <div class="grid indicators section">
+      <div class="card indicator"><small>EMA 9 / 21</small><b id="emaStat">--</b><em>Short trend structure</em></div>
+      <div class="card indicator"><small>RSI 14</small><b id="rsiStat">--</b><em>Momentum condition</em></div>
+      <div class="card indicator"><small>MACD HISTOGRAM</small><b id="macdStat">--</b><em>Momentum direction</em></div>
+      <div class="card indicator"><small>VWAP</small><b id="vwapStat">--</b><em>Volume-weighted reference</em></div>
+    </div>
+  </section>
+
+  <section id="sources" class="section">
+    <div class="sectionhead"><div><div class="eyebrow">EVIDENCE ENGINE</div><h2>Source Agreement</h2><p>Unconnected sources are shown transparently; they are never treated as positive votes.</p></div><span class="tag">VERIFICATION REQUIRED</span></div>
+    <div class="grid sourcegrid" id="sourceGrid">
+      <div class="source pending"><b>FYERS LIVE</b><span>LOGIN REQUIRED</span></div>
+      <div class="source pending"><b>MCX SYMBOLS</b><span>CHECKING</span></div>
+      <div class="source pending"><b>DERIVATIVES / OI</b><span>NOT CONNECTED</span></div>
+      <div class="source pending"><b>GLOBAL MARKETS</b><span>NOT CONNECTED</span></div>
+      <div class="source pending"><b>USD / RATES</b><span>NOT CONNECTED</span></div>
+      <div class="source pending"><b>WORLD NEWS</b><span>NOT CONNECTED</span></div>
+      <div class="source pending"><b>INVENTORY / SUPPLY</b><span>NOT CONNECTED</span></div>
+      <div class="source pending"><b>TECHNICALS</b><span>WAITING</span></div>
+      <div class="source pending"><b>BACKTEST</b><span>PENDING</span></div>
+      <div class="source pending"><b>PROBABILITY</b><span>NOT CALIBRATED</span></div>
+    </div>
+  </section>
+
+  <section id="backtest" class="section">
+    <div class="sectionhead"><div><div class="eyebrow">MODEL VALIDATION</div><h2>Backtest & Performance Lab</h2><p>Historical outcome tracking before any displayed probability is trusted.</p></div><span class="tag muted">NOT YET VALIDATED</span></div>
+    <div class="grid row3">
+      <div class="card stat"><div class="statlabel">OUT-OF-SAMPLE ACCURACY</div><div class="statvalue">PENDING</div><div class="statnote">No verified sample recorded yet</div></div>
+      <div class="card stat"><div class="statlabel">WALK-FORWARD SESSIONS</div><div class="statvalue">0</div><div class="statnote">Future test runs will be logged</div></div>
+      <div class="card stat"><div class="statlabel">CALIBRATION ERROR</div><div class="statvalue">PENDING</div><div class="statnote">Probability will stay hidden until calibrated</div></div>
+    </div>
+    <div class="notice section"><b>Build status:</b> FYERS market connection and technical data are the first milestone. External commodity news, global benchmarks, OI/derivatives, persistent backtest storage and calibrated probability are still work items, not live capabilities yet.</div>
+  </section>
+  <div class="foot">PARTHAVI COMMODITY AI • RESEARCH TERMINAL • DATA STATUS IS SHOWN EXPLICITLY • NO AUTO ORDERS</div>
+  <div id="statusLine" class="statusline" aria-live="polite"></div>
+</main>
+</div>
+<nav class="bottomnav">
+  <a class="active" href="#overview"><b>⌂</b>HOME</a><a href="#market"><b>◈</b>MARKET</a><a href="#prediction"><b>◆</b>AI</a><a href="#technical"><b>⌁</b>TECH</a><a href="#sources"><b>◎</b>SOURCES</a>
+</nav>
+<script>
+const $ = (id) => document.getElementById(id);
+let instruments = [];
+let selected = 'GOLD';
+let latestAnalysis = null;
+const fmt = (v) => Number.isFinite(Number(v)) ? Number(v).toLocaleString('en-IN',{maximumFractionDigits:2}) : '--';
+const setText = (id,value) => { const el=$(id); if(el) el.textContent = value ?? '--'; };
+async function api(url, options) {
+  const response = await fetch(url, options || {});
+  const data = await response.json().catch(()=>({}));
+  if (!response.ok) throw new Error(data.message || ('HTTP '+response.status));
+  return data;
+}
+function setPill(id,label,state){
+  const el=$(id); el.className='statuspill '+(state||'');
+  el.innerHTML='<i class="statusdot"></i><span></span>';el.querySelector('span').textContent=label;
+}
+function instrument(){
+  return instruments.find(x=>x.id===selected) || {id:selected,name:selected,available:false};
+}
+function renderUniverse(){
+  const rows=$('instrumentRows');
+  if(!instruments.length){rows.innerHTML='<tr><td colspan="7" class="muted">FYERS MCX Symbol Master has not loaded.</td></tr>';return;}
+  rows.innerHTML=instruments.map(x=>{
+    const active=x.id===selected?' selected':'';
+    const price=x.quote && Number.isFinite(Number(x.quote.lp))?fmt(x.quote.lp):'--';
+    const change=x.quote && Number.isFinite(Number(x.quote.chp))?Number(x.quote.chp):null;
+    const changeText=change===null?'--':(change>0?'+':'')+change.toFixed(2)+'%';
+    const cls=change===null?'muted':change>=0?'positive':'negative';
+    return '<tr class="instrumentrow'+active+'" data-id="'+x.id+'"><td><div class="symbol">'+x.name.toUpperCase()+'</div><div class="subtext">'+(x.available?'MCX FUTURES':'CONTRACT NOT FOUND')+'</div></td><td>'+ (x.symbol||'--') +'</td><td><strong>'+price+'</strong></td><td class="'+cls+'">'+changeText+'</td><td>'+ (x.expiry?new Date(x.expiry).toLocaleDateString('en-IN'):'--') +'</td><td>'+ (x.lotSize||'--') +'</td><td><span class="tag '+(x.available?'green':'muted')+'">'+(x.available?'SYMBOL OK':'UNAVAILABLE')+'</span></td></tr>';
+  }).join('');
+  rows.querySelectorAll('tr[data-id]').forEach(row=>row.addEventListener('click',()=>selectInstrument(row.dataset.id)));
+  const current=instrument();
+  setText('contractStat',current.symbol||'NOT FOUND');
+  setText('contractNote',current.available?'Active MCX futures symbol':'No active contract in current master');
+  setText('expiryStat',current.expiry?new Date(current.expiry).toLocaleDateString('en-IN'):'--');
+  setText('lotStat',current.lotSize||'--');
+  setText('universeTag',instruments.filter(x=>x.available).length+' / '+instruments.length+' CONTRACTS FOUND');
+}
+function renderQuotes(data){
+  const quotes=data.quotes||[];
+  for(const q of quotes){
+    const inst=instruments.find(x=>x.symbol===q.n);
+    if(inst) inst.quote=q.v||{};
+  }
+  const current=instrument(),q=current.quote||{};
+  setText('priceStat',q.lp?fmt(q.lp):'--');
+  setText('priceNote',q.lp?'FYERS REST QUOTE':'Live quote not received');
+  setText('updateStat',new Date().toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit'}));
+  setText('feedNote',data.live?'WebSocket active':'Quote refresh');
+  renderUniverse();
+}
+function updateSources(status,analysis){
+  const s=status.sources||{};
+  const entries=[
+    ['FYERS LIVE',s.fyersLive||'UNKNOWN'],
+    ['MCX SYMBOLS',s.mcxSymbolMaster||'UNKNOWN'],
+    ['DERIVATIVES / OI',s.derivativesOI||'NOT CONNECTED'],
+    ['GLOBAL MARKETS',s.internationalMarkets||'NOT CONNECTED'],
+    ['USD / RATES',s.currencyAndRates||'NOT CONNECTED'],
+    ['WORLD NEWS',s.globalNews||'NOT CONNECTED'],
+    ['INVENTORY / SUPPLY',s.inventoryAndSupply||'NOT CONNECTED'],
+    ['TECHNICALS',analysis?'ANALYSED':(s.technicalAnalysis||'WAITING')],
+    ['BACKTEST',s.calibratedBacktest||'PENDING'],
+    ['PROBABILITY',analysis?'NOT CALIBRATED':'NOT CALIBRATED']
+  ];
+  $('sourceGrid').innerHTML=entries.map(([name,state])=>{
+    const ready=/CONNECTED|LOADED|READY/i.test(state)&&!/NOT_CONNECTED|NOT CONNECTED|NOT_LOADED/i.test(state);
+    return '<div class="source '+(ready?'ready':'pending')+'"><b>'+name+'</b><span>'+state.replaceAll('_',' ')+'</span></div>';
+  }).join('');
+}
+async function refreshAll(){
+  $('refreshBtn').disabled=true;
+  try{
+    const universe=await api('/api/universe');
+    instruments=universe.instruments||[];
+    renderUniverse();
+    try{const status=await api('/api/status');updateStatus(status);}
+    catch(_){}
+    try{const quotes=await api('/api/quotes');renderQuotes(quotes);}
+    catch(e){setText('priceNote','Quote unavailable: '+e.message);}
+    setText('statusLine','Market universe refreshed at '+new Date().toLocaleTimeString('en-IN'));
+  }catch(e){setText('statusLine','Refresh issue: '+e.message);}
+  finally{$('refreshBtn').disabled=false;}
+}
+function updateStatus(s){
+  setPill('servicePill',s.serviceState==='ONLINE'?'API ONLINE':'API ISSUE',s.serviceState==='ONLINE'?'ok':'bad');
+  setPill('fyersPill',s.marketDataConnected?'FYERS LIVE':s.fyersConnected?'FYERS AUTHENTICATED':'FYERS NOT CONNECTED',s.marketDataConnected?'ok':s.fyersConnected?'':'bad');
+  $('connectBtn').disabled=!s.fyersConfigured;
+  $('connectBtn').textContent=s.fyersConnected?'FYERS CONNECTED':'CONNECT FYERS';
+  if(!s.fyersConfigured)setText('statusLine','FYERS API credentials must be added to Render Environment before login can start.');
+  else if(!s.fyersConnected)setText('statusLine','Connect FYERS to complete today’s 2FA login and load market data.');
+  updateSources(s,latestAnalysis);
+}
+async function checkStatus(){
+  try{const s=await api('/api/status');updateStatus(s);}catch(e){setPill('servicePill','API OFFLINE','bad');}
+}
+function selectInstrument(id){
+  selected=id;$('instrumentSelect').value=id;latestAnalysis=null;renderUniverse();clearAnalysis();
+}
+function clearAnalysis(){
+  ['5','15','30','60'].forEach(tf=>{setText('tf'+tf,'WAIT');setText('tf'+tf+'detail','No analysis loaded');});
+  ['emaStat','rsiStat','macdStat','vwapStat','atrStat','entryPrice','stopPrice','target1','target23','rrStat'].forEach(id=>setText(id,'--'));
+  setText('candidate','WAITING');setText('probability','NOT CALIBRATED');
+  setText('decisionText','WAIT');setText('decisionTag','AWAITING DATA');
+}
+function renderAnalysis(payload){
+  const a=payload.analysis||{};latestAnalysis=a;
+  const current=instrument();
+  setText('decisionText','WAIT');
+  setText('decisionTag','SOURCE CHECK PENDING');
+  setText('decisionDesc','Technical candidate: '+(a.technicalCandidate||'WAIT')+'. Final direction remains WAIT until every required source is verified.');
+  setText('candidate',a.technicalCandidate||'WAIT');
+  setText('probability','NOT CALIBRATED');
+  const t=a.timeframes||{};
+  const tfIds={'5M':'5','15M':'15','30M':'30','1H':'60'};
+  Object.entries(tfIds).forEach(([name,id])=>{
+    const item=t[name]||{};
+    setText('tf'+id,item.direction||'WAIT');
+    setText('tf'+id+'detail',item.candleCount?item.candleCount+' candles • RSI '+fmt(item.rsi14):'Insufficient data');
+  });
+  const short=t['5M']||{};
+  setText('emaStat',short.ema9&&short.ema21?fmt(short.ema9)+' / '+fmt(short.ema21):'--');
+  setText('rsiStat',short.rsi14?fmt(short.rsi14):'--');
+  setText('macdStat',short.macdHistogram!==null&&short.macdHistogram!==undefined?fmt(short.macdHistogram):'--');
+  setText('vwapStat',short.vwap?fmt(short.vwap):'--');
+  setText('atrStat',short.atr14?fmt(short.atr14):'--');
+  const plan=a.provisionalPlan;
+  if(plan){
+    setText('entryPrice',fmt(plan.entry));setText('stopPrice',fmt(plan.stopLoss));
+    setText('target1',fmt(plan.targets[0]));setText('target23',fmt(plan.targets[1])+' / '+fmt(plan.targets[2]));
+    setText('rrStat','1:1 / 1:2 / 1:3');
+  } else {
+    ['entryPrice','stopPrice','target1','target23','rrStat'].forEach(id=>setText(id,'--'));
+  }
+  setText('predictionNote',(a.blockers||[]).join(' '));
+  updateSources({sources:Object.fromEntries(Object.entries(a.confirmation||{}).map(([k,v])=>[k,v]))},a);
+  setText('statusLine','Analysis completed for '+(current.name||selected)+' at '+new Date(payload.updatedAt).toLocaleTimeString('en-IN'));
+}
+async function runAnalysis(){
+  $('analyseBtn').disabled=true;$('analyseBtn').textContent='ANALYSING…';
+  try{
+    const data=await api('/api/analyze/'+encodeURIComponent(selected));
+    renderAnalysis(data);
+  }catch(e){setText('decisionText','WAIT');setText('decisionDesc',e.message);setText('statusLine','Analysis unavailable: '+e.message);}
+  finally{$('analyseBtn').disabled=false;$('analyseBtn').textContent='RUN ANALYSIS';}
+}
+$('instrumentSelect').addEventListener('change',e=>selectInstrument(e.target.value));
+$('refreshBtn').addEventListener('click',refreshAll);
+$('analyseBtn').addEventListener('click',runAnalysis);
+$('connectBtn').addEventListener('click',()=>{window.location.href='/api/fyers/login';});
+window.addEventListener('load',async()=>{
+  if(new URLSearchParams(location.search).get('fyers')==='connected')setText('statusLine','FYERS login completed. Waiting for live feed.');
+  await refreshAll();await checkStatus();
+  setInterval(checkStatus,10000);
+  setInterval(async()=>{try{const q=await api('/api/quotes');renderQuotes(q);}catch(_){}},5000);
+});
+</script>
+</body>
+</html>
