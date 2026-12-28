@@ -249,6 +249,7 @@ async function refreshAll(){
     catch(_){}
     try{const quotes=await api('/api/quotes');renderQuotes(quotes);}
     catch(e){setText('priceNote','Quote unavailable: '+e.message);}
+    await refreshIntelligence();
     setText('statusLine','Market universe refreshed at '+new Date().toLocaleTimeString('en-IN'));
   }catch(e){setText('statusLine','Refresh issue: '+e.message);}
   finally{$('refreshBtn').disabled=false;}
