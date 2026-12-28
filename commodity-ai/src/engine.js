@@ -130,9 +130,16 @@ function analyse(raw, ltp) {
   const plan = technicalCandidate === 'WAIT' || technicalCandidate === 'MIXED'
     ? null : makeRiskPlan(technicalCandidate, current, timeframes['5M'].atr14);
 
+  // Final decision is a strict technical-only consensus across 5M/15M/30M/1H.
+  // It is deliberately not presented as a fully verified macro/fundamental signal.
+  const finalDecision = technicalCandidate === 'BULLISH' || technicalCandidate === 'BEARISH'
+    ? technicalCandidate
+    : technicalCandidate === 'MIXED' ? 'MIXED' : 'WAIT';
+
   return {
     technicalCandidate,
-    finalDecision: 'WAIT',
+    finalDecision,
+    decisionMode: 'STRICT_MULTI_TIMEFRAME_TECHNICAL_CONSENSUS',
     calibratedProbability: null,
     probabilityStatus: 'NOT_CALIBRATED',
     timeframes,
@@ -150,7 +157,7 @@ function analyse(raw, ltp) {
       'MCX derivatives/OI confirmation is not connected.',
       'Walk-forward backtesting and probability calibration are pending.'
     ],
-    note: 'Research output only. No order is sent to FYERS. Provisional technical levels are not an approved trade signal.'
+    note: 'Technical-only decision based on 5M, 15M, 30M and 1H agreement. Global markets, news, derivatives/OI and inventory are not connected; probability is not calibrated. No order is sent to FYERS.'
   };
 }
 
