@@ -3,6 +3,7 @@
 const express = require('express');
 const crypto = require('crypto');
 const path = require('path');
+const fs = require('fs');
 const FyersAPI = require('fyers-api-v3').fyersModel;
 const DataSocket = require('fyers-api-v3').fyersDataSocket;
 const { analyse } = require('./src/engine');
@@ -30,6 +31,7 @@ function safeError(error) {
   return message.replace(/eyJ[a-zA-Z0-9._-]{20,}/g, '[redacted]').slice(0, 220);
 }
 function makeFyers() {
+  fs.mkdirSync('/tmp/parthavi-commodity-ai', {recursive:true});
   const client = new FyersAPI({ path:'/tmp/parthavi-commodity-ai', enableLogging:false });
   client.setAppId(process.env.FYERS_APP_ID);
   client.setRedirectUrl(process.env.FYERS_REDIRECT_URI);
@@ -208,6 +210,9 @@ app.get('/api/analyze/:id',async(req,res)=>{
     let intelligence=null;
     try {
       intelligence=await getIntelligence(instrument.id);
+      analysis.confirmation.newsAndMacro=intelligence.newsFeedStatus;
+      analysis.confirmation.externalMarkets=intelligence.globalRisk.availableBenchmarks>=3?'INDICATIVE_BENCHMARKS_AVAILABLE':'PARTIAL_BENCHMARKS';
+      analysis.blockers=analysis.blockers.filter(x=>!x.includes('External-market and macro-news feeds are not connected.'));
       analysis.externalConfirmation={
         newsFeed:intelligence.newsFeedStatus,
         relevantHeadlines:intelligence.news.headlines.length,
@@ -234,6 +239,8 @@ app.get('/api/analyze/:id',async(req,res)=>{
         else if (oil.status!=='AVAILABLE') pressure='INSUFFICIENT';
       }
       analysis.externalConfirmation.pressure=pressure;
+      if (intelligence.newsFeedStatus!=='CONNECTED') analysis.blockers.push('News feed unavailable; headline context is missing.');
+      analysis.blockers.push('MCX derivatives/OI, inventory feeds and calibrated backtest remain unconnected.');
       const conflicts=(analysis.technicalCandidate==='BULLISH' && pressure.startsWith('BEARISH')) ||
         (analysis.technicalCandidate==='BEARISH' && pressure.startsWith('BULLISH'));
       if (conflicts) {
